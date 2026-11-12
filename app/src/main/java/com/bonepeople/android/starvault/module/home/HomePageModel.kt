@@ -2,18 +2,18 @@ package com.bonepeople.android.starvault.module.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.bonepeople.android.base.activity.StandardActivity
 import com.bonepeople.android.base.util.CoroutineExtension.launchOnDefault
 import com.bonepeople.android.starvault.global.VaultManager
-import com.bonepeople.android.starvault.module.record.list.RecordListFragment
-import com.bonepeople.android.starvault.module.test.TestFragment
-import com.bonepeople.android.starvault.module.vault.create.VaultCreateFragment
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 
 class HomePageModel : ViewModel() {
     val uiState: MutableStateFlow<HomeState> = MutableStateFlow(HomeState.Default)
+    private val _effect = Channel<HomeEffect>(capacity = Channel.UNLIMITED)
+    val effect = _effect.receiveAsFlow()
     private var initialized = false
 
     fun init() {
@@ -25,12 +25,12 @@ class HomePageModel : ViewModel() {
         when (action) {
             HomeUserAction.ClickCreate -> createVault()
             HomeUserAction.ClickOpen -> openVault()
-            HomeUserAction.ClickTest -> StandardActivity.open(TestFragment())
+            HomeUserAction.ClickTest -> _effect.trySend(HomeEffect.NavigateToTest)
         }
     }
 
     fun createVault() {
-        StandardActivity.open(VaultCreateFragment())
+        _effect.trySend(HomeEffect.NavigateToCreate)
     }
 
     fun openVault() {
@@ -38,8 +38,8 @@ class HomePageModel : ViewModel() {
             uiState.update { it.copy(loading = true) }
             VaultManager.generateFakeVault()
             delay(500)
-            StandardActivity.open(RecordListFragment())
             uiState.update { it.copy(loading = false) }
+            _effect.send(HomeEffect.NavigateToRecordList)
         }
     }
 }

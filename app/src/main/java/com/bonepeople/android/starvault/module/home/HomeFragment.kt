@@ -26,9 +26,15 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bonepeople.android.base.activity.StandardActivity
+import com.bonepeople.android.base.util.FlowExtension.observeWithLifecycle
 import com.bonepeople.android.starvault.global.base.BaseFragment
 import com.bonepeople.android.starvault.global.util.ClickExtension
+import com.bonepeople.android.starvault.module.record.list.RecordListFragment
+import com.bonepeople.android.starvault.module.test.TestFragment
+import com.bonepeople.android.starvault.module.vault.create.VaultCreateFragment
 import com.bonepeople.android.widget.ApplicationHolder
 
 class HomeFragment : BaseFragment() {
@@ -41,6 +47,13 @@ class HomeFragment : BaseFragment() {
     }
 
     override fun initData(savedInstanceState: Bundle?) {
+        viewModel.effect.observeWithLifecycle(viewLifecycleOwner, Lifecycle.State.RESUMED) { effect ->
+            when (effect) {
+                HomeEffect.NavigateToCreate -> StandardActivity.open(VaultCreateFragment())
+                HomeEffect.NavigateToRecordList -> StandardActivity.open(RecordListFragment())
+                HomeEffect.NavigateToTest -> StandardActivity.open(TestFragment())
+            }
+        }
         viewModel.init()
     }
 
