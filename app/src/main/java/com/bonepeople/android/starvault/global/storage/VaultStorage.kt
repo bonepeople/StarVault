@@ -21,8 +21,11 @@ class VaultStorage(context: Context) {
         uri: Uri,
         vaultName: String,
         password: CharArray,
+        onProgress: (VaultStorageProgressStage) -> Unit = {},
     ): VaultStorageResultInfo {
         return synchronized(operationLock) {
+            val progress = progressNotifier(onProgress)
+            progress(VaultStorageProgressStage.PREPARING_CANDIDATE)
             val stablePassword = password.copyOf()
             var preparedDocument: PreparedDocument? = null
             try {
@@ -33,10 +36,11 @@ class VaultStorage(context: Context) {
                         name = vaultName.trim(),
                     ),
                 )
-                val document = prepareCreatedDocument(uri, payload, stablePassword)
+                val document = prepareCreatedDocument(uri, payload, stablePassword, progress)
                 preparedDocument = document
                 commitPreparedDocument(uri, document, VaultOperationStage.SAVE).also {
                     preparedDocument = null
+                    progress(VaultStorageProgressStage.COMMIT_COMPLETE)
                 }
             } catch (throwable: Throwable) {
                 preparedDocument?.close()?.let(throwable::addSuppressed)
@@ -69,9 +73,13 @@ class VaultStorage(context: Context) {
         }
     }
 
-    fun save(): VaultStorageResultInfo {
+    fun save(
+        onProgress: (VaultStorageProgressStage) -> Unit = {},
+    ): VaultStorageResultInfo {
         return synchronized(operationLock) {
             val currentSession = requireCurrentSession(VaultOperationStage.SAVE)
+            val progress = progressNotifier(onProgress)
+            progress(VaultStorageProgressStage.PREPARING_CANDIDATE)
             val recoveryInfo = VaultRecoveryInfo(
                 uri = currentSession.uri,
                 vaultId = currentSession.vaultId,
@@ -99,7 +107,7 @@ class VaultStorage(context: Context) {
                         )
                     }
                     recoveryAvailable = true
-                    prepareSavedDocument(currentSession.uri, payload, salt, fileKey)
+                    prepareSavedDocument(currentSession.uri, payload, salt, fileKey, progress)
                 }
                 preparedDocument = document
                 commitPreparedDocument(
@@ -108,6 +116,7 @@ class VaultStorage(context: Context) {
                     VaultOperationStage.SAVE,
                 ).also {
                     preparedDocument = null
+                    progress(VaultStorageProgressStage.COMMIT_COMPLETE)
                 }
             } catch (throwable: Throwable) {
                 preparedDocument?.close()?.let(throwable::addSuppressed)
@@ -164,10 +173,16 @@ class VaultStorage(context: Context) {
         uri: Uri,
         payload: VaultPayloadInfo,
         password: CharArray,
+        onProgress: (VaultStorageProgressStage) -> Unit,
     ): PreparedDocument {
         var capturedDocument: PreparedDocument? = null
         return try {
-            documentStorage.writeVerified(uri, payload, password) { encryptedFile, document, fileKey ->
+            documentStorage.writeVerified(
+                uri = uri,
+                payload = payload,
+                password = password,
+                onProgress = onProgress,
+            ) { encryptedFile, document, fileKey ->
                 prepareDocument(uri, encryptedFile, document, fileKey, VaultOperationStage.SAVE).also {
                     capturedDocument = it
                 }
@@ -204,6 +219,7 @@ class VaultStorage(context: Context) {
         payload: VaultPayloadInfo,
         salt: ByteArray,
         fileKey: ByteArray,
+        onProgress: (VaultStorageProgressStage) -> Unit,
     ): PreparedDocument {
         var capturedDocument: PreparedDocument? = null
         return try {
@@ -212,6 +228,7 @@ class VaultStorage(context: Context) {
                 payload = payload,
                 salt = salt,
                 fileKey = fileKey,
+                onProgress = onProgress,
             ) { encryptedFile, document, verifiedFileKey ->
                 prepareDocument(
                     uri,
@@ -368,6 +385,17 @@ class VaultStorage(context: Context) {
             )
         }
         return currentRevision + 1L
+    }
+
+    private fun progressNotifier(
+        onProgress: (VaultStorageProgressStage) -> Unit,
+    ): (VaultStorageProgressStage) -> Unit {
+        return { stage ->
+            try {
+                onProgress(stage)
+            } catch (_: RuntimeException) {
+            }
+        }
     }
 
     private fun queryDisplayName(uri: Uri, operationStage: VaultOperationStage): String {

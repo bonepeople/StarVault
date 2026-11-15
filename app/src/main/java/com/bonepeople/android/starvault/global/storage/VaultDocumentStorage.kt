@@ -49,6 +49,7 @@ class VaultDocumentStorage(context: Context) {
         uri: Uri,
         payload: VaultPayloadInfo,
         password: CharArray,
+        onProgress: (VaultStorageProgressStage) -> Unit = {},
         action: (encryptedFile: File, document: VaultDecodedDocumentInfo, fileKey: ByteArray) -> T,
     ): T {
         val stablePassword = password.copyOf()
@@ -60,7 +61,9 @@ class VaultDocumentStorage(context: Context) {
                 val expectedPayload = runCodec(VaultOperationStage.VERIFY) {
                     VaultFileCodec.read(candidate, stablePassword)
                 }
+                onProgress(VaultStorageProgressStage.WRITING_TARGET)
                 copyPrivateFileToUri(candidate, uri, VaultOperationStage.SAVE)
+                onProgress(VaultStorageProgressStage.VERIFYING_READ_BACK)
                 verifyWrittenDocument(
                     uri = uri,
                     candidate = candidate,
@@ -82,6 +85,7 @@ class VaultDocumentStorage(context: Context) {
         payload: VaultPayloadInfo,
         salt: ByteArray,
         fileKey: ByteArray,
+        onProgress: (VaultStorageProgressStage) -> Unit = {},
         action: (encryptedFile: File, document: VaultDecodedDocumentInfo, fileKey: ByteArray) -> T,
     ): T {
         return withTemporaryFile(VaultOperationStage.SAVE, CANDIDATE_PREFIX) { candidate ->
@@ -93,7 +97,9 @@ class VaultDocumentStorage(context: Context) {
                     document.payload
                 }
             }
+            onProgress(VaultStorageProgressStage.WRITING_TARGET)
             copyPrivateFileToUri(candidate, uri, VaultOperationStage.SAVE)
+            onProgress(VaultStorageProgressStage.VERIFYING_READ_BACK)
             verifyWrittenDocument(
                 uri = uri,
                 candidate = candidate,
