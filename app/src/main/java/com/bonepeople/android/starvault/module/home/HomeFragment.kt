@@ -32,10 +32,10 @@ import com.bonepeople.android.base.activity.StandardActivity
 import com.bonepeople.android.base.util.FlowExtension.observeWithLifecycle
 import com.bonepeople.android.starvault.global.base.BaseFragment
 import com.bonepeople.android.starvault.global.util.ClickExtension
-import com.bonepeople.android.starvault.module.record.list.RecordListFragment
 import com.bonepeople.android.starvault.module.test.TestFragment
 import com.bonepeople.android.starvault.module.vault.create.VaultCreateFragment
 import com.bonepeople.android.widget.ApplicationHolder
+import com.bonepeople.android.widget.util.AppToast
 
 class HomeFragment : BaseFragment() {
     private val viewModel: HomePageModel by viewModels()
@@ -50,7 +50,7 @@ class HomeFragment : BaseFragment() {
         viewModel.effect.observeWithLifecycle(viewLifecycleOwner, Lifecycle.State.RESUMED) { effect ->
             when (effect) {
                 HomeEffect.NavigateToCreate -> StandardActivity.open(VaultCreateFragment())
-                HomeEffect.NavigateToRecordList -> StandardActivity.open(RecordListFragment())
+                HomeEffect.ShowOpenUnavailable -> AppToast.show("打开密码库功能尚未实现")
                 HomeEffect.NavigateToTest -> StandardActivity.open(TestFragment())
             }
         }

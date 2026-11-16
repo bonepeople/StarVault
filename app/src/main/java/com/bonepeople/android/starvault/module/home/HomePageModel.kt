@@ -1,14 +1,9 @@
 package com.bonepeople.android.starvault.module.home
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
-import com.bonepeople.android.base.util.CoroutineExtension.launchOnDefault
-import com.bonepeople.android.starvault.global.VaultManager
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.update
 
 class HomePageModel : ViewModel() {
     val uiState: MutableStateFlow<HomeState> = MutableStateFlow(HomeState.Default)
@@ -34,12 +29,6 @@ class HomePageModel : ViewModel() {
     }
 
     fun openVault() {
-        viewModelScope.launchOnDefault {
-            uiState.update { it.copy(loading = true) }
-            VaultManager.generateFakeVault()
-            delay(500)
-            uiState.update { it.copy(loading = false) }
-            _effect.send(HomeEffect.NavigateToRecordList)
-        }
+        _effect.trySend(HomeEffect.ShowOpenUnavailable)
     }
 }

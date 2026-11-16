@@ -8,7 +8,12 @@ data class VaultCreateState(
     val passwordError: String = "",
     val confirmPasswordError: String = "",
     val requestingFile: Boolean = false,
+    val progress: Progress? = null,
+    val creationError: String = "",
 ) {
+    val busy: Boolean
+        get() = requestingFile || progress != null
+
     @Suppress("unused")
     object Preview {
         val Normal = VaultCreateState()
@@ -23,6 +28,13 @@ data class VaultCreateState(
             confirmPasswordError = "两次输入的主密码不一致",
         )
         val RequestingFile = Filled.copy(requestingFile = true)
+        val Creating = Filled.copy(progress = Progress.VERIFYING)
+    }
+
+    enum class Progress {
+        PREPARING,
+        WRITING,
+        VERIFYING,
     }
 
     companion object {
