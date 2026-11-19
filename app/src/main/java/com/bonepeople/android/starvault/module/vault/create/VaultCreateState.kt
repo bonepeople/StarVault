@@ -9,10 +9,11 @@ data class VaultCreateState(
     val confirmPasswordError: String = "",
     val requestingFile: Boolean = false,
     val progress: Progress? = null,
+    val navigating: Boolean = false,
     val creationError: String = "",
 ) {
     val busy: Boolean
-        get() = requestingFile || progress != null
+        get() = requestingFile || progress != null || navigating
 
     @Suppress("unused")
     object Preview {

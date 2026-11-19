@@ -5,9 +5,11 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.bonepeople.android.base.util.CoroutineExtension.launchOnDefault
+import com.bonepeople.android.starvault.global.storage.VaultOperationStage
 import com.bonepeople.android.starvault.global.storage.VaultStorage
 import com.bonepeople.android.starvault.global.storage.VaultStorageException
 import com.bonepeople.android.starvault.global.storage.VaultStorageProgressStage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -100,7 +102,7 @@ class VaultCreatePageModel(application: Application) : AndroidViewModel(applicat
             return
         }
         if (currentState.name.isEmpty() || currentState.password.isEmpty()) {
-            uiState.update { it.copy(requestingFile = false) }
+            finishFailedCreation("创建状态已失效，请重新输入后再试。")
             return
         }
 
@@ -121,23 +123,72 @@ class VaultCreatePageModel(application: Application) : AndroidViewModel(applicat
                     password = password,
                     onProgress = ::updateProgress,
                 )
-                uiState.update {
-                    it.copy(
-                        password = "",
-                        confirmPassword = "",
-                    )
-                }
-                _effect.send(VaultCreateEffect.NavigateToRecordList)
-            } catch (_: VaultStorageException) {
-                uiState.update {
-                    it.copy(
-                        progress = null,
-                        creationError = "密码库创建失败，请重试",
-                    )
-                }
+            } catch (exception: VaultStorageException) {
+                finishFailedCreation(creationFailureMessage(exception))
+                return@launchOnDefault
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (_: RuntimeException) {
+                finishFailedCreation("创建密码库时发生未知故障，请重试。")
+                return@launchOnDefault
             } finally {
                 password.fill('\u0000')
             }
+            uiState.update {
+                it.copy(
+                    password = "",
+                    confirmPassword = "",
+                    progress = null,
+                    navigating = true,
+                )
+            }
+            _effect.send(VaultCreateEffect.NavigateToRecordList)
+        }
+    }
+
+    fun onCreateDocumentLaunchFailed() {
+        if (!uiState.value.requestingFile) return
+        uiState.update {
+            it.copy(
+                requestingFile = false,
+                creationError = "无法打开系统文件创建器，请稍后重试。",
+            )
+        }
+    }
+
+    private fun finishFailedCreation(failureMessage: String) {
+        uiState.update {
+            it.copy(
+                requestingFile = false,
+                progress = null,
+                creationError = "$failureMessage 原保存位置可能留有未完成文件，请手动删除后再试。",
+            )
+        }
+    }
+
+    private fun creationFailureMessage(exception: VaultStorageException): String {
+        return when (exception) {
+            is VaultStorageException.IoFailure -> when (exception.stage) {
+                VaultOperationStage.SAVE,
+                VaultOperationStage.RECOVER ->
+                    "无法写入所选位置，请确认文件服务连接正常、授权有效且空间充足，或更换位置重试。"
+
+                VaultOperationStage.VERIFY ->
+                    "文件写入后无法完整读回，请检查文件服务连接和授权，或更换位置重试。"
+
+                VaultOperationStage.OPEN ->
+                    "无法读取创建后的文件，请重新授权或更换保存位置。"
+            }
+
+            is VaultStorageException.InvalidFile,
+            is VaultStorageException.AuthenticationFailed ->
+                "创建后的文件未通过完整性验证，请更换保存位置后重试。"
+
+            is VaultStorageException.Unsupported ->
+                "当前文件服务无法完成密码库验证，请更换保存位置。"
+
+            is VaultStorageException.ResourceLimitExceeded ->
+                "创建数据超出安全限制，请返回后重试。"
         }
     }
 

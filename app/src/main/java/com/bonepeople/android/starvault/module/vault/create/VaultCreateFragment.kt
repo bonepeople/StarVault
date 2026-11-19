@@ -83,7 +83,7 @@ class VaultCreateFragment : BaseFragment() {
             putExtra(Intent.EXTRA_TITLE, suggestedFileName)
         }.launch()
             .onSuccess { result -> viewModel.onCreateDocumentResult(result?.data) }
-            .onFailure { viewModel.onCreateDocumentResult(null) }
+            .onFailure { viewModel.onCreateDocumentLaunchFailed() }
     }
 
     @Preview(showSystemUi = true)
