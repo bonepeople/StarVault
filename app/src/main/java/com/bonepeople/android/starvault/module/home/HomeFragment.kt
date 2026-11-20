@@ -9,12 +9,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.viewModels
@@ -34,8 +38,8 @@ import com.bonepeople.android.starvault.global.base.BaseFragment
 import com.bonepeople.android.starvault.global.util.ClickExtension
 import com.bonepeople.android.starvault.module.test.TestFragment
 import com.bonepeople.android.starvault.module.vault.create.VaultCreateFragment
+import com.bonepeople.android.starvault.module.vault.open.VaultOpenFragment
 import com.bonepeople.android.widget.ApplicationHolder
-import com.bonepeople.android.widget.util.AppToast
 
 class HomeFragment : BaseFragment() {
     private val viewModel: HomePageModel by viewModels()
@@ -50,7 +54,7 @@ class HomeFragment : BaseFragment() {
         viewModel.effect.observeWithLifecycle(viewLifecycleOwner, Lifecycle.State.RESUMED) { effect ->
             when (effect) {
                 HomeEffect.NavigateToCreate -> StandardActivity.open(VaultCreateFragment())
-                HomeEffect.ShowOpenUnavailable -> AppToast.show("打开密码库功能尚未实现")
+                is HomeEffect.NavigateToOpen -> StandardActivity.open(VaultOpenFragment.newInstance(effect.recentUri, effect.recentDisplayName))
                 HomeEffect.NavigateToTest -> StandardActivity.open(TestFragment())
             }
         }
@@ -70,19 +74,66 @@ class HomeFragment : BaseFragment() {
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
             Column(
-                modifier = Modifier.align(Alignment.Center),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(text = "HomeFragment")
-                Button(onClick = ClickExtension.rememberSingleClick { action(HomeUserAction.ClickCreate) }) {
+                Text(
+                    text = "StarVault",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Button(
+                    onClick = ClickExtension.rememberSingleClick { action(HomeUserAction.ClickCreate) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Text(text = "创建密码库")
                 }
-                Button(onClick = ClickExtension.rememberSingleClick { action(HomeUserAction.ClickOpen) }) {
-                    Text(text = "打开")
+                if (uiState.recentVaultDisplayName.isNotEmpty()) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = "最近密码库",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = uiState.recentVaultDisplayName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Button(
+                                onClick = ClickExtension.rememberSingleClick { action(HomeUserAction.ClickOpenRecent) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(text = "继续打开")
+                            }
+                        }
+                    }
+                }
+                Button(
+                    onClick = ClickExtension.rememberSingleClick { action(HomeUserAction.ClickOpenOther) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(text = "选择其他密码库文件")
                 }
                 if (LocalInspectionMode.current || ApplicationHolder.debug) {
-                    Button(onClick = ClickExtension.rememberSingleClick { action(HomeUserAction.ClickTest) }) {
+                    Button(
+                        onClick = ClickExtension.rememberSingleClick { action(HomeUserAction.ClickTest) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Text(text = "测试")
                     }
                 }
