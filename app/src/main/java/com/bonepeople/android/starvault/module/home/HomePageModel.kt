@@ -1,5 +1,6 @@
 package com.bonepeople.android.starvault.module.home
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bonepeople.android.base.util.CoroutineExtension.launchOnDefault
@@ -42,15 +43,38 @@ class HomePageModel : ViewModel() {
     }
 
     private fun createVault() {
+        if (uiState.value.requestingFile) return
         _effect.trySend(HomeEffect.NavigateToCreate)
     }
 
     private fun openRecentVault() {
+        if (uiState.value.requestingFile) return
         val metadata = recentMetadata ?: return
         _effect.trySend(HomeEffect.NavigateToOpen(metadata.uri, metadata.displayName))
     }
 
     private fun openOtherVault() {
-        _effect.trySend(HomeEffect.NavigateToOpen(null, ""))
+        if (uiState.value.requestingFile) return
+        uiState.update { it.copy(requestingFile = true, fileError = "") }
+        _effect.trySend(HomeEffect.RequestOpenDocument)
+    }
+
+    fun onOpenDocumentResult(uri: Uri?) {
+        if (uri == null) {
+            uiState.update { it.copy(requestingFile = false) }
+            return
+        }
+        uiState.update { it.copy(requestingFile = false, fileError = "") }
+        _effect.trySend(HomeEffect.NavigateToOpen(uri, ""))
+    }
+
+    fun onOpenDocumentLaunchFailed() {
+        if (!uiState.value.requestingFile) return
+        uiState.update {
+            it.copy(
+                requestingFile = false,
+                fileError = "无法打开系统文件选择器，请稍后重试。",
+            )
+        }
     }
 }

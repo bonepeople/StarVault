@@ -1,5 +1,6 @@
 package com.bonepeople.android.starvault.module.home
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,6 +41,7 @@ import com.bonepeople.android.starvault.module.test.TestFragment
 import com.bonepeople.android.starvault.module.vault.create.VaultCreateFragment
 import com.bonepeople.android.starvault.module.vault.open.VaultOpenFragment
 import com.bonepeople.android.widget.ApplicationHolder
+import com.bonepeople.android.widget.activity.result.launch
 
 class HomeFragment : BaseFragment() {
     private val viewModel: HomePageModel by viewModels()
@@ -54,7 +56,8 @@ class HomeFragment : BaseFragment() {
         viewModel.effect.observeWithLifecycle(viewLifecycleOwner, Lifecycle.State.RESUMED) { effect ->
             when (effect) {
                 HomeEffect.NavigateToCreate -> StandardActivity.open(VaultCreateFragment())
-                is HomeEffect.NavigateToOpen -> StandardActivity.open(VaultOpenFragment.newInstance(effect.recentUri, effect.recentDisplayName))
+                HomeEffect.RequestOpenDocument -> launchOpenDocument()
+                is HomeEffect.NavigateToOpen -> StandardActivity.open(VaultOpenFragment.newInstance(effect.uri, effect.displayName))
                 HomeEffect.NavigateToTest -> StandardActivity.open(TestFragment())
             }
         }
@@ -65,9 +68,24 @@ class HomeFragment : BaseFragment() {
         requireActivity().finishAndRemoveTask()
     }
 
+    private fun launchOpenDocument() {
+        try {
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/octet-stream"
+            }.launch()
+                .onSuccess { result -> viewModel.onOpenDocumentResult(result?.data) }
+                .onFailure { viewModel.onOpenDocumentResult(null) }
+        } catch (_: RuntimeException) {
+            viewModel.onOpenDocumentLaunchFailed()
+        }
+    }
+
     @Preview(showSystemUi = true)
     @Composable
     private fun ComposeContent(uiState: HomeState = HomeState.Preview.Normal, action: (HomeUserAction) -> Unit = {}) {
+        val actionsEnabled = !uiState.loading && !uiState.requestingFile
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -89,6 +107,7 @@ class HomeFragment : BaseFragment() {
                 Button(
                     onClick = ClickExtension.rememberSingleClick { action(HomeUserAction.ClickCreate) },
                     modifier = Modifier.fillMaxWidth(),
+                    enabled = actionsEnabled,
                 ) {
                     Text(text = "创建密码库")
                 }
@@ -117,22 +136,32 @@ class HomeFragment : BaseFragment() {
                             Button(
                                 onClick = ClickExtension.rememberSingleClick { action(HomeUserAction.ClickOpenRecent) },
                                 modifier = Modifier.fillMaxWidth(),
+                                enabled = actionsEnabled,
                             ) {
                                 Text(text = "继续打开")
                             }
                         }
                     }
                 }
+                if (uiState.fileError.isNotEmpty()) {
+                    Text(
+                        text = uiState.fileError,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 Button(
                     onClick = ClickExtension.rememberSingleClick { action(HomeUserAction.ClickOpenOther) },
                     modifier = Modifier.fillMaxWidth(),
+                    enabled = actionsEnabled,
                 ) {
-                    Text(text = "选择其他密码库文件")
+                    Text(text = if (uiState.requestingFile) "正在打开文件选择器…" else "选择其他密码库文件")
                 }
                 if (LocalInspectionMode.current || ApplicationHolder.debug) {
                     Button(
                         onClick = ClickExtension.rememberSingleClick { action(HomeUserAction.ClickTest) },
                         modifier = Modifier.fillMaxWidth(),
+                        enabled = actionsEnabled,
                     ) {
                         Text(text = "测试")
                     }

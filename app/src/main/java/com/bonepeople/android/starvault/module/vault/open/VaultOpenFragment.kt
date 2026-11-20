@@ -4,18 +4,30 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -23,6 +35,7 @@ import androidx.core.os.bundleOf
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bonepeople.android.starvault.global.base.BaseFragment
+import com.bonepeople.android.starvault.global.util.ClickExtension
 
 class VaultOpenFragment : BaseFragment() {
     private val viewModel: VaultOpenPageModel by viewModels()
@@ -30,22 +43,31 @@ class VaultOpenFragment : BaseFragment() {
     @Composable
     override fun Content() {
         val uiState by viewModel.uiState.collectAsStateWithLifecycle(viewLifecycleOwner.lifecycle)
-        ComposeContent(uiState = uiState)
+        ComposeContent(uiState = uiState, action = viewModel::dispatch)
     }
 
     override fun initData(savedInstanceState: Bundle?) {
-        val recentUri = arguments?.getString(ARG_RECENT_URI)?.takeIf(String::isNotEmpty)?.let(Uri::parse)
-        val recentDisplayName = arguments?.getString(ARG_RECENT_DISPLAY_NAME).orEmpty()
-        viewModel.init(recentUri, recentDisplayName)
+        val uri = arguments?.getString(ARG_URI)?.takeIf(String::isNotEmpty)?.let(Uri::parse)
+        if (uri == null) {
+            requireActivity().finishAfterTransition()
+            return
+        }
+        viewModel.init(uri, arguments?.getString(ARG_DISPLAY_NAME).orEmpty())
     }
 
     @Preview(showSystemUi = true)
     @Composable
-    private fun ComposeContent(uiState: VaultOpenState = VaultOpenState.Preview.Normal) {
+    private fun ComposeContent(
+        uiState: VaultOpenState = VaultOpenState.Preview.Normal,
+        action: (VaultOpenUserAction) -> Unit = {},
+    ) {
+        val focusManager = LocalFocusManager.current
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -64,33 +86,65 @@ class VaultOpenFragment : BaseFragment() {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = if (uiState.selectedFileName.isEmpty()) "尚未选择密码库文件" else "已选择密码库文件",
+                        text = "已选择密码库文件",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (uiState.selectedFileName.isNotEmpty()) {
-                        Text(
-                            text = uiState.selectedFileName,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Text(
+                        text = uiState.selectedFileName.ifEmpty { "文件名不可用" },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            OutlinedTextField(
+                value = uiState.password,
+                onValueChange = { action(VaultOpenUserAction.UpdatePassword(it)) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(text = "主密码") },
+                isError = uiState.passwordError.isNotEmpty(),
+                supportingText = errorSupportingText(uiState.passwordError),
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+            )
+            Button(
+                onClick = ClickExtension.rememberSingleClick {
+                    focusManager.clearFocus()
+                    action(VaultOpenUserAction.ClickOpen)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(text = "打开密码库")
             }
         }
     }
 
-    companion object {
-        private const val ARG_RECENT_URI = "ARG_RECENT_URI"
-        private const val ARG_RECENT_DISPLAY_NAME = "ARG_RECENT_DISPLAY_NAME"
+    @Composable
+    private fun errorSupportingText(error: String): (@Composable () -> Unit)? {
+        return if (error.isNotEmpty()) {
+            { Text(text = error) }
+        } else {
+            null
+        }
+    }
 
-        fun newInstance(recentUri: Uri? = null, recentDisplayName: String = ""): VaultOpenFragment {
+    companion object {
+        private const val ARG_URI = "ARG_URI"
+        private const val ARG_DISPLAY_NAME = "ARG_DISPLAY_NAME"
+
+        fun newInstance(uri: Uri, displayName: String): VaultOpenFragment {
             return VaultOpenFragment().apply {
                 arguments = bundleOf(
-                    ARG_RECENT_URI to recentUri?.toString(),
-                    ARG_RECENT_DISPLAY_NAME to recentDisplayName,
+                    ARG_URI to uri.toString(),
+                    ARG_DISPLAY_NAME to displayName,
                 )
             }
         }
