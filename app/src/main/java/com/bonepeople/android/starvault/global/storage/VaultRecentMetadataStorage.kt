@@ -1,33 +1,27 @@
 package com.bonepeople.android.starvault.global.storage
 
-import android.content.Context
-import android.content.SharedPreferences
 import android.net.Uri
+import com.bonepeople.android.starvault.global.util.DataUtil
+import com.bonepeople.android.widget.util.AppGson
+import com.google.gson.annotations.SerializedName
+import kotlinx.coroutines.runBlocking
 import java.io.IOException
 
-class VaultRecentMetadataStorage(context: Context) {
-    private val preferences: SharedPreferences = context.applicationContext.getSharedPreferences(
-        PREFERENCE_FILE_NAME,
-        Context.MODE_PRIVATE,
-    )
+class VaultRecentMetadataStorage {
 
     @Synchronized
     fun load(): VaultRecentMetadataInfo? {
         return try {
-            if (preferences.getInt(KEY_VERSION, 0) != METADATA_VERSION) return null
-            val uri = preferences.getString(KEY_URI, null) ?: return null
-            val vaultId = preferences.getString(KEY_VAULT_ID, null) ?: return null
-            val displayName = preferences.getString(KEY_DISPLAY_NAME, null) ?: return null
-            val revision = preferences.getLong(KEY_REVISION, INVALID_REVISION)
+            val json = DataUtil.main.getStringSync(DataUtil.Key.Main.VAULT_RECENT_METADATA).takeIf(String::isNotEmpty) ?: return null
+            val record = AppGson.toObject<RecentMetadataRecord>(json)
+            if (record.version != METADATA_VERSION) return null
             VaultRecentMetadataInfo(
-                uri = Uri.parse(uri),
-                vaultId = vaultId,
-                displayName = displayName,
-                revision = revision,
+                uri = Uri.parse(record.uri),
+                vaultId = record.vaultId,
+                displayName = record.displayName,
+                revision = record.revision,
             )
-        } catch (_: ClassCastException) {
-            null
-        } catch (_: IllegalArgumentException) {
+        } catch (_: Exception) {
             null
         }
     }
@@ -35,33 +29,31 @@ class VaultRecentMetadataStorage(context: Context) {
     @Synchronized
     @Throws(IOException::class)
     fun save(metadata: VaultRecentMetadataInfo) {
-        val saved = preferences.edit()
-            .clear()
-            .putInt(KEY_VERSION, METADATA_VERSION)
-            .putString(KEY_URI, metadata.uri.toString())
-            .putString(KEY_VAULT_ID, metadata.vaultId)
-            .putString(KEY_DISPLAY_NAME, metadata.displayName)
-            .putLong(KEY_REVISION, metadata.revision)
-            .commit()
-        if (!saved) throw IOException("Recent vault metadata could not be saved")
+        val record = RecentMetadataRecord(
+            version = METADATA_VERSION,
+            uri = metadata.uri.toString(),
+            vaultId = metadata.vaultId,
+            displayName = metadata.displayName,
+            revision = metadata.revision,
+        )
+        DataUtil.main.putStringSync(DataUtil.Key.Main.VAULT_RECENT_METADATA, AppGson.toJson(record))
     }
 
     @Synchronized
     @Throws(IOException::class)
     fun clear() {
-        if (!preferences.edit().clear().commit()) {
-            throw IOException("Recent vault metadata could not be cleared")
-        }
+        runBlocking { DataUtil.main.remove(DataUtil.Key.Main.VAULT_RECENT_METADATA) }
     }
 
-    companion object {
-        const val PREFERENCE_FILE_NAME = "vault_recent_metadata"
+    private data class RecentMetadataRecord(
+        @SerializedName("version") val version: Int,
+        @SerializedName("uri") val uri: String,
+        @SerializedName("vaultId") val vaultId: String,
+        @SerializedName("displayName") val displayName: String,
+        @SerializedName("revision") val revision: Long,
+    )
+
+    private companion object {
         private const val METADATA_VERSION = 1
-        private const val INVALID_REVISION = -1L
-        private const val KEY_VERSION = "version"
-        private const val KEY_URI = "uri"
-        private const val KEY_VAULT_ID = "vault_id"
-        private const val KEY_DISPLAY_NAME = "display_name"
-        private const val KEY_REVISION = "revision"
     }
 }

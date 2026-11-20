@@ -14,7 +14,7 @@ import java.util.UUID
 class VaultStorage(context: Context) {
     private val contentResolver: ContentResolver = context.applicationContext.contentResolver
     private val documentStorage = VaultDocumentStorage(context)
-    private val recentMetadataStorage = VaultRecentMetadataStorage(context)
+    private val recentMetadataStorage = VaultRecentMetadataStorage()
     private val validCopyStorage = VaultValidCopyStorage(context)
 
     fun create(

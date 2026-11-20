@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <exclude domain="file" path="vault-copies/" />
-    <exclude domain="sharedpref" path="vault_recent_metadata.xml" />
 </full-backup-content>

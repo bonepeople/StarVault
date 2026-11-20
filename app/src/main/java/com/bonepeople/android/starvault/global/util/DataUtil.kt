@@ -10,5 +10,9 @@ object DataUtil {
         object AppStart {
             const val HAS_VIEWED_GUIDE = "HAS_VIEWED_GUIDE"
         }
+
+        object Main {
+            const val VAULT_RECENT_METADATA = "VAULT_RECENT_METADATA"
+        }
     }
 }

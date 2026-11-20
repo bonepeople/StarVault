@@ -2,10 +2,8 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="vault-copies/" />
-        <exclude domain="sharedpref" path="vault_recent_metadata.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="vault-copies/" />
-        <exclude domain="sharedpref" path="vault_recent_metadata.xml" />
     </device-transfer>
 </data-extraction-rules>
