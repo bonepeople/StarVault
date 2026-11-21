@@ -28,11 +28,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -83,7 +88,26 @@ class VaultOpenFragment : BaseFragment() {
         uiState: VaultOpenState = VaultOpenState.Preview.Normal,
         action: (VaultOpenUserAction) -> Unit = {},
     ) {
+        val passwordFocusRequester = remember { FocusRequester() }
         val focusManager = LocalFocusManager.current
+        val keyboardController = LocalSoftwareKeyboardController.current
+        val isPreview = LocalInspectionMode.current
+        val submitOpen = ClickExtension.rememberSingleClick {
+            focusManager.clearFocus()
+            action(VaultOpenUserAction.ClickOpen)
+        }
+        if (!isPreview) {
+            LaunchedEffect(Unit) {
+                passwordFocusRequester.requestFocus()
+                keyboardController?.show()
+            }
+            LaunchedEffect(uiState.passwordError, uiState.openError) {
+                if (uiState.passwordError.isNotEmpty() || uiState.openError.isNotEmpty()) {
+                    passwordFocusRequester.requestFocus()
+                    keyboardController?.show()
+                }
+            }
+        }
 
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -135,7 +159,9 @@ class VaultOpenFragment : BaseFragment() {
                 OutlinedTextField(
                     value = uiState.password,
                     onValueChange = { action(VaultOpenUserAction.UpdatePassword(it)) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(passwordFocusRequester),
                     enabled = !uiState.busy,
                     label = { Text(text = "主密码") },
                     isError = uiState.passwordError.isNotEmpty(),
@@ -146,13 +172,10 @@ class VaultOpenFragment : BaseFragment() {
                         keyboardType = KeyboardType.Password,
                         imeAction = ImeAction.Done,
                     ),
-                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                    keyboardActions = KeyboardActions(onDone = { submitOpen() }),
                 )
                 Button(
-                    onClick = ClickExtension.rememberSingleClick {
-                        focusManager.clearFocus()
-                        action(VaultOpenUserAction.ClickOpen)
-                    },
+                    onClick = submitOpen,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !uiState.busy,
                 ) {

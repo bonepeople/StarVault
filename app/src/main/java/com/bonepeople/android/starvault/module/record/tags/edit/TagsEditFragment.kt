@@ -107,64 +107,59 @@ class TagsEditFragment : BaseFragment() {
                 }
             }
         }
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 16.dp, vertical = 16.dp),
         ) {
-            Column(
+            Text(
+                text = "编辑标签",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "长按并拖动标签可调整顺序",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            TagList(
+                tags = uiState.tags,
+                onDelete = { action(TagsEditUserAction.ClickDelete(it)) },
+                onMove = { from, to -> action(TagsEditUserAction.MoveTag(from, to)) },
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                    .singleClick { action(TagsEditUserAction.ClickAdd) }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
                 Text(
-                    text = "编辑标签",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    text = "添加标签",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "长按并拖动标签可调整顺序",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            }
+            Spacer(Modifier.weight(1f))
+            if (uiState.recommendedTags.isNotEmpty()) {
+                RecommendedTagSection(
+                    tags = uiState.recommendedTags,
+                    onSelect = { action(TagsEditUserAction.ClickRecommendTag(it)) },
                 )
-                Spacer(Modifier.height(12.dp))
-                TagList(
-                    tags = uiState.tags,
-                    onDelete = { action(TagsEditUserAction.ClickDelete(it)) },
-                    onMove = { from, to -> action(TagsEditUserAction.MoveTag(from, to)) },
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier
-                        .singleClick { action(TagsEditUserAction.ClickAdd) }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = "添加标签",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                if (uiState.recommendedTags.isNotEmpty()) {
-                    RecommendedTagSection(
-                        tags = uiState.recommendedTags,
-                        onSelect = { action(TagsEditUserAction.ClickRecommendTag(it)) },
-                    )
-                }
             }
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
