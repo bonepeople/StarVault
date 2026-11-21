@@ -21,6 +21,10 @@ import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 
 object VaultPayloadCodec {
+    internal fun validate(payload: VaultPayloadInfo) {
+        validatePayload(payload)
+    }
+
     fun write(payload: VaultPayloadInfo, output: OutputStream) {
         validatePayload(payload)
         val limitedOutput = JsonSizeLimitedOutputStream(output)

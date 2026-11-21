@@ -2,10 +2,12 @@ package com.bonepeople.android.starvault.global
 
 import com.bonepeople.android.starvault.global.data.VaultFieldDefinitionInfo
 import com.bonepeople.android.starvault.global.data.VaultFieldInfo
-import com.bonepeople.android.starvault.global.data.VaultFieldSnapshotInfo
 import com.bonepeople.android.starvault.global.data.VaultInfo
 import com.bonepeople.android.starvault.global.data.VaultRecordInfo
 import com.bonepeople.android.starvault.global.data.VaultTagDefinitionInfo
+import com.bonepeople.android.starvault.global.storage.VaultChangeCommitter
+import com.bonepeople.android.starvault.global.storage.VaultPayloadCodec
+import com.bonepeople.android.starvault.global.storage.VaultPayloadInfo
 import com.bonepeople.android.starvault.global.storage.VaultSessionInfo
 import com.bonepeople.android.starvault.global.util.TagDefinitionUtil
 import java.util.UUID
@@ -17,23 +19,86 @@ object VaultManager {
         private set
     var recommendedTagDefinitionList: List<VaultTagDefinitionInfo> = emptyList()
         private set
+    private var currentSessionToken: Any? = null
+    private var currentChangeToken: Any? = null
+    private var persistedChangeToken: Any? = null
 
     @Synchronized
     internal fun establishSession(newSession: VaultSessionInfo) {
         val previousSession = currentSession
+        val sessionToken = Any()
+        val cleanChangeToken = Any()
         currentSession = newSession
+        currentSessionToken = sessionToken
+        currentChangeToken = cleanChangeToken
+        persistedChangeToken = cleanChangeToken
         currentVault = newSession.vault
         refreshRecommendedTags()
         previousSession?.close()
+        VaultChangeCommitter.reset(sessionToken)
     }
 
     @Synchronized
     fun closeSession() {
         val previousSession = currentSession
         currentSession = null
+        currentSessionToken = null
+        currentChangeToken = null
+        persistedChangeToken = null
         currentVault = VaultInfo()
         refreshRecommendedTags()
         previousSession?.close()
+        VaultChangeCommitter.reset(null)
+    }
+
+    @Synchronized
+    internal fun captureSessionToken(): Any? {
+        return currentSessionToken
+    }
+
+    @Synchronized
+    internal fun applyChange(sessionToken: Any, change: (VaultInfo) -> VaultInfo): Boolean {
+        val session = currentSession ?: return false
+        if (currentSessionToken !== sessionToken) return false
+        val vault = change(currentVault)
+        VaultPayloadCodec.validate(session.snapshotPayload().copy(vault = vault))
+        updateVault(vault)
+        return true
+    }
+
+    @Synchronized
+    internal fun captureSaveSnapshot(sessionToken: Any): SaveSnapshot? {
+        val session = currentSession ?: return null
+        val changeToken = currentChangeToken ?: return null
+        if (currentSessionToken !== sessionToken) return null
+        return SaveSnapshot(
+            sessionToken = sessionToken,
+            session = session,
+            payload = session.snapshotPayload(),
+            changeToken = changeToken,
+        )
+    }
+
+    @Synchronized
+    internal fun commitSave(snapshot: SaveSnapshot, savedSession: VaultSessionInfo) {
+        check(currentSessionToken === snapshot.sessionToken && currentSession === snapshot.session) { "Vault session changed during save" }
+        check(savedSession.vaultId == snapshot.payload.vault.id) { "Saved vault does not match the active session" }
+        if (currentChangeToken !== snapshot.changeToken) savedSession.updateVault(currentVault)
+        currentSession = savedSession
+        persistedChangeToken = snapshot.changeToken
+        snapshot.session.close()
+    }
+
+    @Synchronized
+    internal fun hasUnpersistedChanges(sessionToken: Any): Boolean {
+        return currentSessionToken === sessionToken && currentChangeToken !== persistedChangeToken
+    }
+
+    @Synchronized
+    internal fun runIfPersistenceState(sessionToken: Any, hasUnpersistedChanges: Boolean, action: () -> Unit): Boolean {
+        if (currentSessionToken !== sessionToken || (currentChangeToken !== persistedChangeToken) != hasUnpersistedChanges) return false
+        action()
+        return true
     }
 
     fun findRecordById(recordId: String): VaultRecordInfo? {
@@ -137,181 +202,21 @@ object VaultManager {
         )
     }
 
-    fun generateFakeVault() {
-        closeSession()
-        val fieldDefinitionList = listOf(
-            VaultFieldDefinitionInfo(
-                id = UUID.randomUUID().toString(),
-                name = "用户名",
-                description = "用于登录的账号名称",
-            ),
-            VaultFieldDefinitionInfo(
-                id = UUID.randomUUID().toString(),
-                name = "邮箱",
-                description = "用于接收验证邮件",
-            ),
-            VaultFieldDefinitionInfo(
-                id = UUID.randomUUID().toString(),
-                name = "密码",
-                description = "用于登录的密码",
-            ),
-            VaultFieldDefinitionInfo(
-                id = UUID.randomUUID().toString(),
-                name = "2FA 密钥",
-                description = "用于双重认证的一次性密钥",
-            ),
-            VaultFieldDefinitionInfo(
-                id = UUID.randomUUID().toString(),
-                name = "备注",
-            ),
-            VaultFieldDefinitionInfo(
-                id = UUID.randomUUID().toString(),
-                name = "SSID",
-            ),
-            VaultFieldDefinitionInfo(
-                id = UUID.randomUUID().toString(),
-                name = "路由器地址",
-            ),
-            VaultFieldDefinitionInfo(
-                id = UUID.randomUUID().toString(),
-                name = "管理 PIN",
-            ),
-            VaultFieldDefinitionInfo(
-                id = UUID.randomUUID().toString(),
-                name = "运营商账号",
-            ),
-            VaultFieldDefinitionInfo(
-                id = UUID.randomUUID().toString(),
-                name = "客服电话",
-            ),
-        )
-        val fieldDefinitionIdMap = fieldDefinitionList.associate { it.name to it.id }
-        val tagDefinitionList = listOf(
-            VaultTagDefinitionInfo(id = UUID.randomUUID().toString(), name = "开发"),
-            VaultTagDefinitionInfo(id = UUID.randomUUID().toString(), name = "工作"),
-            VaultTagDefinitionInfo(id = UUID.randomUUID().toString(), name = "家庭"),
-            VaultTagDefinitionInfo(id = UUID.randomUUID().toString(), name = "网络"),
-        )
-        val tagDefinitionIdMap = tagDefinitionList.associate { it.name to it.id }
-        updateVault(VaultInfo(
-            id = UUID.randomUUID().toString(),
-            name = "演示保险库",
-            description = "用于 UI 与逻辑测试的示例数据",
-            fieldDefinitionList = fieldDefinitionList,
-            tagDefinitionList = tagDefinitionList,
-            recordList = listOf(
-                VaultRecordInfo(
-                    id = UUID.randomUUID().toString(),
-                    title = "GitHub",
-                    tagDefinitionIdList = listOf(
-                        tagDefinitionIdMap.getValue("开发"),
-                        tagDefinitionIdMap.getValue("工作"),
-                    ),
-                    fieldList = listOf(
-                        VaultFieldInfo(
-                            id = UUID.randomUUID().toString(),
-                            definitionId = fieldDefinitionIdMap.getValue("用户名"),
-                            snapshotList = listOf(
-                                VaultFieldSnapshotInfo(value = "bonepeople", createTimestamp = 1_767_168_000_000L), // 2026-01-01
-                            ),
-                        ),
-                        VaultFieldInfo(
-                            id = UUID.randomUUID().toString(),
-                            definitionId = fieldDefinitionIdMap.getValue("邮箱"),
-                            snapshotList = listOf(
-                                VaultFieldSnapshotInfo(value = "dev@example.com", createTimestamp = 1_767_168_000_000L),
-                            ),
-                        ),
-                        VaultFieldInfo(
-                            id = UUID.randomUUID().toString(),
-                            definitionId = fieldDefinitionIdMap.getValue("密码"),
-                            snapshotList = listOf(
-                                VaultFieldSnapshotInfo(value = "P@ssw0rd_2026!", createTimestamp = 1_767_168_000_000L), // 2026-01-01
-                                VaultFieldSnapshotInfo(value = "TmpP@ss2025", createTimestamp = 1_758_355_200_000L), // 2025-09-20
-                                VaultFieldSnapshotInfo(value = "MidP@ss2025", createTimestamp = 1_736_947_200_000L), // 2025-01-15
-                                VaultFieldSnapshotInfo(value = "OldP@ss2024", createTimestamp = 1_717_228_800_000L), // 2024-06-01
-                            ),
-                        ),
-                        VaultFieldInfo(
-                            id = UUID.randomUUID().toString(),
-                            definitionId = fieldDefinitionIdMap.getValue("2FA 密钥"),
-                            snapshotList = listOf(
-                                VaultFieldSnapshotInfo(value = "JBSWY3DPEHPK3PXP", createTimestamp = 1_767_168_000_000L),
-                            ),
-                        ),
-                        VaultFieldInfo(
-                            id = UUID.randomUUID().toString(),
-                            definitionId = fieldDefinitionIdMap.getValue("备注"),
-                            snapshotList = listOf(
-                                VaultFieldSnapshotInfo(value = "主账号，绑定 YubiKey", createTimestamp = 1_767_168_000_000L),
-                            ),
-                        ),
-                    ),
-                ),
-                VaultRecordInfo(
-                    id = UUID.randomUUID().toString(),
-                    title = "家庭 Wi‑Fi",
-                    tagDefinitionIdList = listOf(
-                        tagDefinitionIdMap.getValue("家庭"),
-                        tagDefinitionIdMap.getValue("网络"),
-                    ),
-                    fieldList = listOf(
-                        VaultFieldInfo(
-                            id = UUID.randomUUID().toString(),
-                            definitionId = fieldDefinitionIdMap.getValue("SSID"),
-                            snapshotList = listOf(
-                                VaultFieldSnapshotInfo(value = "StarHome_5G", createTimestamp = 1_767_168_000_000L),
-                            ),
-                        ),
-                        VaultFieldInfo(
-                            id = UUID.randomUUID().toString(),
-                            definitionId = fieldDefinitionIdMap.getValue("密码"),
-                            snapshotList = listOf(
-                                VaultFieldSnapshotInfo(value = "wifi-secret-88", createTimestamp = 1_767_168_000_000L), // 2026-01-01
-                                VaultFieldSnapshotInfo(value = "router-2024", createTimestamp = 1_723_267_200_000L), // 2024-08-10
-                                VaultFieldSnapshotInfo(value = "old-wifi-2023", createTimestamp = 1_701_398_400_000L), // 2023-12-01
-                            ),
-                        ),
-                        VaultFieldInfo(
-                            id = UUID.randomUUID().toString(),
-                            definitionId = fieldDefinitionIdMap.getValue("路由器地址"),
-                            snapshotList = listOf(
-                                VaultFieldSnapshotInfo(value = "192.168.1.1", createTimestamp = 1_767_168_000_000L),
-                            ),
-                        ),
-                        VaultFieldInfo(
-                            id = UUID.randomUUID().toString(),
-                            definitionId = fieldDefinitionIdMap.getValue("管理 PIN"),
-                            snapshotList = listOf(
-                                VaultFieldSnapshotInfo(value = "12345678", createTimestamp = 1_767_168_000_000L),
-                            ),
-                        ),
-                        VaultFieldInfo(
-                            id = UUID.randomUUID().toString(),
-                            definitionId = fieldDefinitionIdMap.getValue("运营商账号"),
-                            snapshotList = listOf(
-                                VaultFieldSnapshotInfo(value = "fiber@isp.example", createTimestamp = 1_767_168_000_000L),
-                            ),
-                        ),
-                        VaultFieldInfo(
-                            id = UUID.randomUUID().toString(),
-                            definitionId = fieldDefinitionIdMap.getValue("客服电话"),
-                            snapshotList = listOf(
-                                VaultFieldSnapshotInfo(value = "10086", createTimestamp = 1_767_168_000_000L),
-                            ),
-                        ),
-                    ),
-                ),
-            ),
-        ))
-    }
-
     @Synchronized
     private fun updateVault(vault: VaultInfo) {
         currentSession?.updateVault(vault)
         currentVault = vault
+        currentChangeToken = Any()
         refreshRecommendedTags()
+        currentSessionToken?.let(VaultChangeCommitter::markPending)
     }
+
+    internal class SaveSnapshot(
+        val sessionToken: Any,
+        val session: VaultSessionInfo,
+        val payload: VaultPayloadInfo,
+        val changeToken: Any,
+    )
 
     private fun refreshRecommendedTags() {
         val usageCountByDefinitionId = currentVault.recordList

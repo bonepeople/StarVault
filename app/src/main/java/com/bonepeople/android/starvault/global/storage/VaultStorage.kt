@@ -77,62 +77,21 @@ class VaultStorage {
         onProgress: (VaultStorageProgressStage) -> Unit = {},
     ): VaultStorageResultInfo {
         return synchronized(operationLock) {
-            val currentSession = requireCurrentSession(VaultOperationStage.SAVE)
-            val progress = progressNotifier(onProgress)
-            progress(VaultStorageProgressStage.PREPARING_CANDIDATE)
-            val recoveryInfo = VaultRecoveryInfo(
-                uri = currentSession.uri,
-                vaultId = currentSession.vaultId,
-                revision = currentSession.revision,
+            val sessionToken = VaultManager.captureSessionToken() ?: throw VaultStorageException.IoFailure(
+                VaultOperationStage.SAVE,
+                IllegalStateException("No active vault session"),
             )
-            var recoveryAvailable = false
-            var preparedDocument: PreparedDocument? = null
-            try {
-                val currentPayload = currentSession.snapshotPayload()
-                val payload = currentPayload.copy(
-                    revision = nextRevision(currentPayload.revision),
-                )
-                val document = currentSession.useKeyMaterial { salt, fileKey ->
-                    validCopyStorage.useCopy(
-                        vaultId = recoveryInfo.vaultId,
-                        operationStage = VaultOperationStage.SAVE,
-                    ) { validCopy ->
-                        documentStorage.verifyPrivateFileWithKey(
-                            sourceFile = validCopy,
-                            salt = salt,
-                            fileKey = fileKey,
-                            expectedVaultId = recoveryInfo.vaultId,
-                            expectedRevision = recoveryInfo.revision,
-                            stage = VaultOperationStage.SAVE,
-                        )
-                    }
-                    recoveryAvailable = true
-                    prepareSavedDocument(currentSession.uri, payload, salt, fileKey, progress)
-                }
-                preparedDocument = document
-                commitPreparedDocument(
-                    currentSession.uri,
-                    document,
-                    VaultOperationStage.SAVE,
-                ).also {
-                    preparedDocument = null
-                    progress(VaultStorageProgressStage.COMMIT_COMPLETE)
-                }
-            } catch (throwable: Throwable) {
-                preparedDocument?.close()?.let(throwable::addSuppressed)
-                if (
-                    recoveryAvailable &&
-                    throwable is VaultStorageException.IoFailure &&
-                    throwable.recoveryInfo == null
-                ) {
-                    throw VaultStorageException.IoFailure(
-                        stage = throwable.stage,
-                        cause = throwable,
-                        recoveryInfo = recoveryInfo,
-                    )
-                }
-                throw throwable
-            }
+            val snapshot = requireSaveSnapshot(sessionToken)
+            save(snapshot, onProgress)
+        }
+    }
+
+    internal fun save(
+        sessionToken: Any,
+        onProgress: (VaultStorageProgressStage) -> Unit = {},
+    ): VaultStorageResultInfo {
+        return synchronized(operationLock) {
+            save(requireSaveSnapshot(sessionToken), onProgress)
         }
     }
 
@@ -191,6 +150,58 @@ class VaultStorage {
             }
         } catch (throwable: Throwable) {
             capturedDocument?.close()?.let(throwable::addSuppressed)
+            throw throwable
+        }
+    }
+
+    private fun save(
+        snapshot: VaultManager.SaveSnapshot,
+        onProgress: (VaultStorageProgressStage) -> Unit,
+    ): VaultStorageResultInfo {
+        val currentSession = snapshot.session
+        val progress = progressNotifier(onProgress)
+        progress(VaultStorageProgressStage.PREPARING_CANDIDATE)
+        val recoveryInfo = VaultRecoveryInfo(
+            uri = currentSession.uri,
+            vaultId = currentSession.vaultId,
+            revision = currentSession.revision,
+        )
+        var recoveryAvailable = false
+        var preparedDocument: PreparedDocument? = null
+        try {
+            val payload = snapshot.payload.copy(revision = nextRevision(snapshot.payload.revision))
+            val document = currentSession.useKeyMaterial { salt, fileKey ->
+                validCopyStorage.useCopy(
+                    vaultId = recoveryInfo.vaultId,
+                    operationStage = VaultOperationStage.SAVE,
+                ) { validCopy ->
+                    documentStorage.verifyPrivateFileWithKey(
+                        sourceFile = validCopy,
+                        salt = salt,
+                        fileKey = fileKey,
+                        expectedVaultId = recoveryInfo.vaultId,
+                        expectedRevision = recoveryInfo.revision,
+                        stage = VaultOperationStage.SAVE,
+                    )
+                }
+                recoveryAvailable = true
+                prepareSavedDocument(currentSession.uri, payload, salt, fileKey, progress)
+            }
+            preparedDocument = document
+            return commitPreparedDocument(
+                uri = currentSession.uri,
+                preparedDocument = document,
+                operationStage = VaultOperationStage.SAVE,
+                saveSnapshot = snapshot,
+            ).also {
+                preparedDocument = null
+                progress(VaultStorageProgressStage.COMMIT_COMPLETE)
+            }
+        } catch (throwable: Throwable) {
+            preparedDocument?.close()?.let(throwable::addSuppressed)
+            if (recoveryAvailable && throwable is VaultStorageException.IoFailure && throwable.recoveryInfo == null) {
+                throw VaultStorageException.IoFailure(stage = throwable.stage, cause = throwable, recoveryInfo = recoveryInfo)
+            }
             throw throwable
         }
     }
@@ -309,6 +320,7 @@ class VaultStorage {
         uri: Uri,
         preparedDocument: PreparedDocument,
         operationStage: VaultOperationStage,
+        saveSnapshot: VaultManager.SaveSnapshot? = null,
     ): VaultStorageResultInfo {
         val displayName = queryDisplayName(uri, operationStage)
         val permissionChange = persistUriPermission(uri, operationStage)
@@ -343,7 +355,7 @@ class VaultStorage {
             permissionChange.rollback()?.let(failure::addSuppressed)
             throw failure
         }
-        VaultManager.establishSession(session)
+        if (saveSnapshot == null) VaultManager.establishSession(session) else VaultManager.commitSave(saveSnapshot, session)
         preparedDocument.releaseSession()
         replacement.complete()
         return VaultStorageResultInfo(
@@ -358,6 +370,13 @@ class VaultStorage {
         return VaultManager.currentSession ?: throw VaultStorageException.IoFailure(
             operationStage,
             IllegalStateException("No active vault session"),
+        )
+    }
+
+    private fun requireSaveSnapshot(sessionToken: Any): VaultManager.SaveSnapshot {
+        return VaultManager.captureSaveSnapshot(sessionToken) ?: throw VaultStorageException.IoFailure(
+            VaultOperationStage.SAVE,
+            IllegalStateException("No matching active vault session"),
         )
     }
 
