@@ -1,5 +1,6 @@
 package com.bonepeople.android.starvault.module.vault.create
 
+import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import androidx.compose.foundation.background
@@ -42,11 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.bonepeople.android.base.activity.StandardActivity
 import com.bonepeople.android.base.util.FlowExtension.observeWithLifecycle
 import com.bonepeople.android.starvault.global.base.BaseFragment
 import com.bonepeople.android.starvault.global.util.ClickExtension
-import com.bonepeople.android.starvault.module.record.list.RecordListFragment
 import com.bonepeople.android.widget.activity.result.launch
 
 class VaultCreateFragment : BaseFragment() {
@@ -65,8 +64,8 @@ class VaultCreateFragment : BaseFragment() {
                     launchCreateDocument(effect.suggestedFileName)
                 }
 
-                VaultCreateEffect.NavigateToRecordList -> {
-                    StandardActivity.open(RecordListFragment())
+                VaultCreateEffect.CompleteSuccessfully -> {
+                    requireActivity().setResult(Activity.RESULT_OK)
                     requireActivity().finishAfterTransition()
                 }
             }

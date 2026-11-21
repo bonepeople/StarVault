@@ -142,7 +142,7 @@ class VaultCreatePageModel(application: Application) : AndroidViewModel(applicat
                     navigating = true,
                 )
             }
-            _effect.send(VaultCreateEffect.NavigateToRecordList)
+            _effect.send(VaultCreateEffect.CompleteSuccessfully)
         }
     }
 

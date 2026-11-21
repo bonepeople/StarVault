@@ -37,6 +37,7 @@ import com.bonepeople.android.base.activity.StandardActivity
 import com.bonepeople.android.base.util.FlowExtension.observeWithLifecycle
 import com.bonepeople.android.starvault.global.base.BaseFragment
 import com.bonepeople.android.starvault.global.util.ClickExtension
+import com.bonepeople.android.starvault.module.record.list.RecordListFragment
 import com.bonepeople.android.starvault.module.test.TestFragment
 import com.bonepeople.android.starvault.module.vault.create.VaultCreateFragment
 import com.bonepeople.android.starvault.module.vault.open.VaultOpenFragment
@@ -55,9 +56,13 @@ class HomeFragment : BaseFragment() {
     override fun initData(savedInstanceState: Bundle?) {
         viewModel.effect.observeWithLifecycle(viewLifecycleOwner, Lifecycle.State.RESUMED) { effect ->
             when (effect) {
-                HomeEffect.NavigateToCreate -> StandardActivity.open(VaultCreateFragment())
+                HomeEffect.NavigateToCreate -> StandardActivity.call(VaultCreateFragment()).onSuccess {
+                    navigateToRecordList()
+                }
                 HomeEffect.RequestOpenDocument -> launchOpenDocument()
-                is HomeEffect.NavigateToOpen -> StandardActivity.open(VaultOpenFragment.newInstance(effect.uri, effect.displayName))
+                is HomeEffect.NavigateToOpen -> StandardActivity.call(VaultOpenFragment.newInstance(effect.uri, effect.displayName)).onSuccess {
+                    navigateToRecordList()
+                }
                 HomeEffect.NavigateToTest -> StandardActivity.open(TestFragment())
             }
         }
@@ -66,6 +71,11 @@ class HomeFragment : BaseFragment() {
 
     override fun handleBackPress() {
         requireActivity().finishAndRemoveTask()
+    }
+
+    private fun navigateToRecordList() {
+        StandardActivity.open(RecordListFragment())
+        requireActivity().finishAfterTransition()
     }
 
     private fun launchOpenDocument() {
