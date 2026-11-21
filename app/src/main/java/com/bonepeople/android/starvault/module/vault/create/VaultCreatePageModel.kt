@@ -1,8 +1,7 @@
 package com.bonepeople.android.starvault.module.vault.create
 
-import android.app.Application
 import android.net.Uri
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bonepeople.android.base.util.CoroutineExtension.launchOnDefault
 import com.bonepeople.android.starvault.global.storage.VaultOperationStage
@@ -15,11 +14,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 
-class VaultCreatePageModel(application: Application) : AndroidViewModel(application) {
+class VaultCreatePageModel : ViewModel() {
     val uiState: MutableStateFlow<VaultCreateState> = MutableStateFlow(VaultCreateState.Default)
     private val _effect = Channel<VaultCreateEffect>(capacity = Channel.UNLIMITED)
     val effect = _effect.receiveAsFlow()
-    private val vaultStorage = VaultStorage(application)
+    private val vaultStorage = VaultStorage()
 
     fun dispatch(action: VaultCreateUserAction) {
         when (action) {

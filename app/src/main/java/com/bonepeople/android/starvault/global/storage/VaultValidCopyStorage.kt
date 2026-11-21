@@ -1,6 +1,6 @@
 package com.bonepeople.android.starvault.global.storage
 
-import android.content.Context
+import com.bonepeople.android.widget.ApplicationHolder
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -12,8 +12,8 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
 
-internal class VaultValidCopyStorage(context: Context) {
-    private val copyDirectory = File(context.applicationContext.filesDir, DIRECTORY_NAME)
+internal class VaultValidCopyStorage {
+    private val copyDirectory = File(ApplicationHolder.app.filesDir, DIRECTORY_NAME)
 
     fun stage(
         vaultId: String,

@@ -1,13 +1,13 @@
 package com.bonepeople.android.starvault.module.vault.open
 
-import android.app.Application
 import android.net.Uri
 import android.provider.OpenableColumns
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bonepeople.android.base.util.CoroutineExtension.launchOnDefault
 import com.bonepeople.android.starvault.global.storage.VaultStorage
 import com.bonepeople.android.starvault.global.storage.VaultStorageException
+import com.bonepeople.android.widget.ApplicationHolder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
@@ -15,12 +15,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 
-class VaultOpenPageModel(application: Application) : AndroidViewModel(application) {
+class VaultOpenPageModel : ViewModel() {
     val uiState: MutableStateFlow<VaultOpenState> = MutableStateFlow(VaultOpenState.Default)
     private val _effect = Channel<VaultOpenEffect>(capacity = Channel.UNLIMITED)
     val effect = _effect.receiveAsFlow()
-    private val contentResolver = application.applicationContext.contentResolver
-    private val vaultStorage = VaultStorage(application)
+    private val vaultStorage = VaultStorage()
     private var initialized = false
     private var selectedUri: Uri? = null
 
@@ -112,7 +111,7 @@ class VaultOpenPageModel(application: Application) : AndroidViewModel(applicatio
 
     private fun queryDisplayName(uri: Uri): String {
         return try {
-            contentResolver.query(
+            ApplicationHolder.app.contentResolver.query(
                 uri,
                 arrayOf(OpenableColumns.DISPLAY_NAME),
                 null,

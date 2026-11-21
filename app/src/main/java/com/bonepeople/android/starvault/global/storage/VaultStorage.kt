@@ -1,21 +1,21 @@
 package com.bonepeople.android.starvault.global.storage
 
 import android.content.ContentResolver
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.bonepeople.android.starvault.global.VaultManager
 import com.bonepeople.android.starvault.global.data.VaultInfo
+import com.bonepeople.android.widget.ApplicationHolder
 import java.io.File
 import java.io.IOException
 import java.util.UUID
 
-class VaultStorage(context: Context) {
-    private val contentResolver: ContentResolver = context.applicationContext.contentResolver
-    private val documentStorage = VaultDocumentStorage(context)
+class VaultStorage {
+    private val contentResolver: ContentResolver = ApplicationHolder.app.contentResolver
+    private val documentStorage = VaultDocumentStorage()
     private val recentMetadataStorage = VaultRecentMetadataStorage()
-    private val validCopyStorage = VaultValidCopyStorage(context)
+    private val validCopyStorage = VaultValidCopyStorage()
 
     fun create(
         uri: Uri,

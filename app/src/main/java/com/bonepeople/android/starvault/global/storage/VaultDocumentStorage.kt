@@ -1,18 +1,14 @@
 package com.bonepeople.android.starvault.global.storage
 
-import android.content.ContentResolver
-import android.content.Context
 import android.net.Uri
+import com.bonepeople.android.widget.ApplicationHolder
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 
-class VaultDocumentStorage(context: Context) {
-    private val contentResolver: ContentResolver = context.applicationContext.contentResolver
-    private val temporaryDirectory: File = context.applicationContext.cacheDir
-
+class VaultDocumentStorage {
     fun read(uri: Uri, password: CharArray): VaultPayloadInfo {
         return readVerified(uri, password) { _, document, _ -> document.payload }
     }
@@ -222,7 +218,7 @@ class VaultDocumentStorage(context: Context) {
         stage: VaultOperationStage,
     ) {
         try {
-            val source = contentResolver.openInputStream(uri)
+            val source = ApplicationHolder.app.contentResolver.openInputStream(uri)
                 ?: throw IOException("Document provider returned no input stream")
             BufferedInputStream(source).use { input ->
                 BufferedOutputStream(targetFile.outputStream()).use { output ->
@@ -248,7 +244,7 @@ class VaultDocumentStorage(context: Context) {
         stage: VaultOperationStage,
     ) {
         try {
-            val target = contentResolver.openOutputStream(uri, WRITE_MODE)
+            val target = ApplicationHolder.app.contentResolver.openOutputStream(uri, WRITE_MODE)
                 ?: throw IOException("Document provider returned no output stream")
             BufferedInputStream(sourceFile.inputStream()).use { input ->
                 BufferedOutputStream(target).use { output ->
@@ -397,7 +393,7 @@ class VaultDocumentStorage(context: Context) {
         action: (File) -> T,
     ): T {
         val temporaryFile = try {
-            File.createTempFile(prefix, FILE_SUFFIX, temporaryDirectory)
+            File.createTempFile(prefix, FILE_SUFFIX, ApplicationHolder.app.cacheDir)
         } catch (exception: IOException) {
             throw VaultStorageException.IoFailure(stage, exception)
         } catch (exception: SecurityException) {
