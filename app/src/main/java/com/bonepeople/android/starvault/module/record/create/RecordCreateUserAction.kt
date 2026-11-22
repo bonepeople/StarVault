@@ -11,4 +11,6 @@ sealed interface RecordCreateUserAction {
     data class TagsUpdated(val tags: List<VaultTagDefinitionInfo>) : RecordCreateUserAction
     // 用户点击「下一步」
     object ClickNext : RecordCreateUserAction
+    // 用户点击重试保存
+    object ClickRetry : RecordCreateUserAction
 }

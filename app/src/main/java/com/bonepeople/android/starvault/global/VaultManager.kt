@@ -134,21 +134,17 @@ object VaultManager {
         return newDefinition
     }
 
-    @Synchronized
-    fun addRecord(record: VaultRecordInfo, tags: List<VaultTagDefinitionInfo>) {
-        val (tagDefinitionList, resolvedTags) = resolveTagDefinitions(tags)
-        val newRecord = record.copy(tagDefinitionIdList = resolvedTags.map { it.id })
-        updateVault(
-            currentVault.copy(
-                tagDefinitionList = tagDefinitionList,
-                recordList = currentVault.recordList + newRecord,
-            ),
+    internal fun withAddedRecord(vault: VaultInfo, record: VaultRecordInfo, tags: List<VaultTagDefinitionInfo>): VaultInfo {
+        val (tagDefinitionList, resolvedTags) = resolveTagDefinitions(vault, tags)
+        return vault.copy(
+            tagDefinitionList = tagDefinitionList,
+            recordList = vault.recordList + record.copy(tagDefinitionIdList = resolvedTags.map { it.id }),
         )
     }
 
     @Synchronized
     fun updateRecordTags(recordId: String, tags: List<VaultTagDefinitionInfo>): List<VaultTagDefinitionInfo> {
-        val (tagDefinitionList, resolvedTags) = resolveTagDefinitions(tags)
+        val (tagDefinitionList, resolvedTags) = resolveTagDefinitions(currentVault, tags)
         updateVault(
             currentVault.copy(
                 tagDefinitionList = tagDefinitionList,
@@ -219,8 +215,8 @@ object VaultManager {
         )
     }
 
-    private fun resolveTagDefinitions(tags: List<VaultTagDefinitionInfo>): Pair<List<VaultTagDefinitionInfo>, List<VaultTagDefinitionInfo>> {
-        val tagDefinitionList = currentVault.tagDefinitionList.toMutableList()
+    private fun resolveTagDefinitions(vault: VaultInfo, tags: List<VaultTagDefinitionInfo>): Pair<List<VaultTagDefinitionInfo>, List<VaultTagDefinitionInfo>> {
+        val tagDefinitionList = vault.tagDefinitionList.toMutableList()
         val resolvedTags = tags.map { tag ->
             val normalizedName = TagDefinitionUtil.normalizeName(tag.name)
             tagDefinitionList.find { it.id == tag.id }
