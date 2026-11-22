@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,12 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -26,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -62,6 +66,10 @@ class FieldDefinitionEditFragment : BaseFragment() {
         }
         val definitionId = requireArguments().getString(ARG_DEFINITION_ID).orEmpty()
         viewModel.init(definitionId)
+    }
+
+    override fun handleBackPress() {
+        if (!viewModel.uiState.value.saving) super.handleBackPress()
     }
 
     private fun finishCreated(definitionId: String) {
@@ -128,6 +136,7 @@ class FieldDefinitionEditFragment : BaseFragment() {
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(nameFocusRequester),
+                enabled = !uiState.saving && uiState.saveError.isEmpty(),
                 label = { Text(text = "名称") },
                 isError = uiState.nameError.isNotEmpty(),
                 supportingText = if (uiState.nameError.isNotEmpty()) {
@@ -149,6 +158,7 @@ class FieldDefinitionEditFragment : BaseFragment() {
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(descriptionFocusRequester),
+                enabled = !uiState.saving && uiState.saveError.isEmpty(),
                 label = { Text(text = "说明（可选）") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -160,13 +170,58 @@ class FieldDefinitionEditFragment : BaseFragment() {
                 ),
             )
             Spacer(Modifier.height(16.dp))
+            if (uiState.saving) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(Modifier.size(12.dp))
+                    Text(
+                        text = progressText(uiState.progress ?: FieldDefinitionEditState.Progress.PREPARING),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+            if (uiState.saveError.isNotEmpty()) {
+                Text(
+                    text = uiState.saveError,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Spacer(Modifier.height(16.dp))
+            }
             Button(
-                onClick = ClickExtension.rememberSingleClick { action(FieldDefinitionEditUserAction.ClickConfirm) },
+                onClick = ClickExtension.rememberSingleClick {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    action(if (uiState.saveError.isNotEmpty()) FieldDefinitionEditUserAction.ClickRetry else FieldDefinitionEditUserAction.ClickConfirm)
+                },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !uiState.saving,
             ) {
-                Text(text = if (uiState.saving) "创建中…" else "确认创建")
+                Text(
+                    text = when {
+                        uiState.saving -> "正在保存…"
+                        uiState.saveError.isNotEmpty() -> "重试保存"
+                        else -> "确认创建"
+                    },
+                )
             }
+        }
+    }
+
+    private fun progressText(progress: FieldDefinitionEditState.Progress): String {
+        return when (progress) {
+            FieldDefinitionEditState.Progress.PREPARING -> "正在准备密码库数据"
+            FieldDefinitionEditState.Progress.WRITING -> "正在写入密码库文件"
+            FieldDefinitionEditState.Progress.VERIFYING -> "正在读取并验证密码库"
+            FieldDefinitionEditState.Progress.FINALIZING -> "正在完成保存"
         }
     }
 

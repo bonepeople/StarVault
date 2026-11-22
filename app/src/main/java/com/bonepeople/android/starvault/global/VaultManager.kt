@@ -10,7 +10,6 @@ import com.bonepeople.android.starvault.global.storage.VaultPayloadCodec
 import com.bonepeople.android.starvault.global.storage.VaultPayloadInfo
 import com.bonepeople.android.starvault.global.storage.VaultSessionInfo
 import com.bonepeople.android.starvault.global.util.TagDefinitionUtil
-import java.util.UUID
 
 object VaultManager {
     var currentVault = VaultInfo()
@@ -133,16 +132,6 @@ object VaultManager {
         val newDefinition = definition.copy(name = name)
         updateVault(currentVault.copy(tagDefinitionList = currentVault.tagDefinitionList + newDefinition))
         return newDefinition
-    }
-
-    fun createFieldDefinition(name: String, description: String): VaultFieldDefinitionInfo {
-        val definition = VaultFieldDefinitionInfo(
-            id = UUID.randomUUID().toString(),
-            name = name.trim(),
-            description = description.trim(),
-        )
-        updateVault(currentVault.copy(fieldDefinitionList = currentVault.fieldDefinitionList + definition))
-        return definition
     }
 
     @Synchronized

@@ -7,4 +7,6 @@ sealed interface FieldDefinitionEditUserAction {
     data class UpdateDescription(val description: String) : FieldDefinitionEditUserAction
     // 用户点击确认创建
     object ClickConfirm : FieldDefinitionEditUserAction
+    // 用户点击重试保存
+    object ClickRetry : FieldDefinitionEditUserAction
 }
