@@ -1,6 +1,7 @@
 package com.bonepeople.android.starvault.module.record.list
 
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,9 +32,11 @@ import com.bonepeople.android.starvault.global.base.BaseFragment
 import com.bonepeople.android.starvault.global.util.ClickExtension
 import com.bonepeople.android.starvault.global.util.ClickExtension.singleClick
 import com.bonepeople.android.starvault.ui.component.RecordTag
+import com.bonepeople.android.widget.util.AppToast
 
 class RecordListFragment : BaseFragment() {
     private val viewModel: RecordListPageModel by viewModels()
+    private var lastBackPressedAtMillis = 0L
 
     @Composable
     override fun Content() {
@@ -43,6 +46,16 @@ class RecordListFragment : BaseFragment() {
 
     override fun initData(savedInstanceState: Bundle?) {
         viewModel.init()
+    }
+
+    override fun handleBackPress() {
+        val currentTimeMillis = SystemClock.elapsedRealtime()
+        if (lastBackPressedAtMillis != 0L && currentTimeMillis - lastBackPressedAtMillis <= BACK_PRESS_CONFIRMATION_INTERVAL_MILLIS) {
+            requireActivity().finishAndRemoveTask()
+            return
+        }
+        lastBackPressedAtMillis = currentTimeMillis
+        AppToast.show("再按一次返回键关闭应用")
     }
 
     @Preview(showSystemUi = true)
@@ -133,5 +146,9 @@ class RecordListFragment : BaseFragment() {
             )
             RecordTag.TagSection(tags = item.tags, editable = false)
         }
+    }
+
+    companion object {
+        private const val BACK_PRESS_CONFIRMATION_INTERVAL_MILLIS = 2_000L
     }
 }
