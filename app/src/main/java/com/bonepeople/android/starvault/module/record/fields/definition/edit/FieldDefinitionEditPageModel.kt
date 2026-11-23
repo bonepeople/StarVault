@@ -6,11 +6,11 @@ import com.bonepeople.android.base.util.CoroutineExtension.launchOnDefault
 import com.bonepeople.android.starvault.global.VaultManager
 import com.bonepeople.android.starvault.global.data.VaultFieldDefinitionInfo
 import com.bonepeople.android.starvault.global.storage.VaultChangeCommitter
-import com.bonepeople.android.starvault.global.storage.VaultOperationStage
 import com.bonepeople.android.starvault.global.storage.VaultSaveState
 import com.bonepeople.android.starvault.global.storage.VaultStorageException
 import com.bonepeople.android.starvault.global.storage.VaultStorageProgressStage
 import com.bonepeople.android.starvault.global.util.FieldDefinitionUtil
+import com.bonepeople.android.starvault.global.util.VaultSaveErrorUtil
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -115,7 +115,7 @@ class FieldDefinitionEditPageModel : ViewModel() {
                     return@launchOnDefault
                 }
             } catch (exception: VaultStorageException) {
-                finishFailedSave(saveFailureMessage(exception))
+                finishFailedSave(VaultSaveErrorUtil.message(exception))
                 return@launchOnDefault
             } catch (exception: CancellationException) {
                 throw exception
@@ -149,22 +149,5 @@ class FieldDefinitionEditPageModel : ViewModel() {
             }
         }
         uiState.update { state -> if (state.saving) state.copy(progress = progress) else state }
-    }
-
-    private fun saveFailureMessage(exception: VaultStorageException): String {
-        return when (exception) {
-            is VaultStorageException.IoFailure -> when (exception.stage) {
-                VaultOperationStage.SAVE -> "无法写入密码库文件，请检查文件位置、授权、连接和剩余空间后重试。"
-                VaultOperationStage.VERIFY -> "密码库写入后无法完整读回，请检查文件位置、授权或连接后重试。"
-                VaultOperationStage.OPEN -> "无法读取密码库文件，请重新打开密码库后再试。"
-                VaultOperationStage.RECOVER -> "无法恢复密码库文件，请重新打开密码库后再试。"
-            }
-
-            is VaultStorageException.InvalidFile,
-            is VaultStorageException.AuthenticationFailed -> "保存后的密码库未通过完整性验证，请重试。"
-
-            is VaultStorageException.Unsupported -> "当前文件服务无法完成密码库保存，请更换文件位置后重试。"
-            is VaultStorageException.ResourceLimitExceeded -> "当前密码库数据超出安全限制，无法保存。"
-        }
     }
 }

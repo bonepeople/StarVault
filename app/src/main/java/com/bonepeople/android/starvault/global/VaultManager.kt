@@ -124,16 +124,6 @@ object VaultManager {
         return definitionIds.map { definitionMap.getValue(it) }
     }
 
-    @Synchronized
-    fun createTagDefinition(definition: VaultTagDefinitionInfo): VaultTagDefinitionInfo? {
-        val name = definition.name.trim()
-        if (definition.id.isEmpty() || TagDefinitionUtil.normalizeName(name).isEmpty()) return null
-        if (findTagDefinitionById(definition.id) != null || findTagDefinitionByName(name) != null) return null
-        val newDefinition = definition.copy(name = name)
-        updateVault(currentVault.copy(tagDefinitionList = currentVault.tagDefinitionList + newDefinition))
-        return newDefinition
-    }
-
     internal fun withAddedRecord(vault: VaultInfo, record: VaultRecordInfo, tags: List<VaultTagDefinitionInfo>): VaultInfo {
         val (tagDefinitionList, resolvedTags) = resolveTagDefinitions(vault, tags)
         return vault.copy(
@@ -142,48 +132,47 @@ object VaultManager {
         )
     }
 
-    @Synchronized
-    fun updateRecordTags(recordId: String, tags: List<VaultTagDefinitionInfo>): List<VaultTagDefinitionInfo> {
-        val (tagDefinitionList, resolvedTags) = resolveTagDefinitions(currentVault, tags)
-        updateVault(
-            currentVault.copy(
-                tagDefinitionList = tagDefinitionList,
-                recordList = currentVault.recordList.map { record ->
-                    if (record.id == recordId) record.copy(tagDefinitionIdList = resolvedTags.map { it.id }) else record
-                },
-            ),
-        )
-        return resolvedTags
-    }
-
-    fun updateRecordFields(recordId: String, fieldList: List<VaultFieldInfo>) {
-        updateVault(
-            currentVault.copy(
-                recordList = currentVault.recordList.map { record ->
-                    if (record.id == recordId) record.copy(fieldList = fieldList) else record
-                },
-            ),
+    internal fun withUpdatedRecordTags(vault: VaultInfo, recordId: String, tags: List<VaultTagDefinitionInfo>): VaultInfo {
+        if (vault.recordList.none { it.id == recordId }) return vault
+        val (tagDefinitionList, resolvedTags) = resolveTagDefinitions(vault, tags)
+        return vault.copy(
+            tagDefinitionList = tagDefinitionList,
+            recordList = vault.recordList.map { record ->
+                if (record.id == recordId) record.copy(tagDefinitionIdList = resolvedTags.map { it.id }) else record
+            },
         )
     }
 
-    fun deleteRecord(recordId: String) {
-        if (findRecordById(recordId) == null) return
-        updateVault(currentVault.copy(recordList = currentVault.recordList.filterNot { it.id == recordId }))
+    internal fun withSavedRecordField(vault: VaultInfo, recordId: String, field: VaultFieldInfo): VaultInfo {
+        return withUpdatedRecord(vault, recordId) { record ->
+            val fieldExists = record.fieldList.any { it.id == field.id }
+            record.copy(
+                fieldList = if (fieldExists) {
+                    record.fieldList.map { item -> if (item.id == field.id) field else item }
+                } else {
+                    record.fieldList + field
+                },
+            )
+        }
     }
 
-    fun deleteRecordField(recordId: String, fieldId: String) {
-        val record = findRecordById(recordId) ?: return
-        if (record.fieldList.none { it.id == fieldId }) return
-        updateVault(
-            currentVault.copy(
-                recordList = currentVault.recordList.map { item ->
-                    if (item.id == recordId) {
-                        item.copy(fieldList = item.fieldList.filterNot { it.id == fieldId })
-                    } else {
-                        item
-                    }
-                },
-            ),
+    internal fun withoutRecordField(vault: VaultInfo, recordId: String, fieldId: String): VaultInfo {
+        return withUpdatedRecord(vault, recordId) { record ->
+            record.copy(fieldList = record.fieldList.filterNot { it.id == fieldId })
+        }
+    }
+
+    internal fun withoutRecord(vault: VaultInfo, recordId: String): VaultInfo {
+        if (vault.recordList.none { it.id == recordId }) return vault
+        return vault.copy(recordList = vault.recordList.filterNot { it.id == recordId })
+    }
+
+    private fun withUpdatedRecord(vault: VaultInfo, recordId: String, update: (VaultRecordInfo) -> VaultRecordInfo): VaultInfo {
+        if (vault.recordList.none { it.id == recordId }) return vault
+        return vault.copy(
+            recordList = vault.recordList.map { record ->
+                if (record.id == recordId) update(record) else record
+            },
         )
     }
 

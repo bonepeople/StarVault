@@ -17,4 +17,6 @@ sealed interface TagsEditUserAction {
     object ClickBack : TagsEditUserAction
     // 用户点击推荐标签
     data class ClickRecommendTag(val tag: VaultTagDefinitionInfo) : TagsEditUserAction
+    // 用户点击重试保存
+    object ClickRetry : TagsEditUserAction
 }

@@ -20,4 +20,6 @@ sealed interface RecordDetailUserAction {
     data class TagsUpdated(val tags: List<VaultTagDefinitionInfo>) : RecordDetailUserAction
     // 用户长按完成删除记录
     object ClickDelete : RecordDetailUserAction
+    // 用户点击重试删除
+    object ClickRetry : RecordDetailUserAction
 }

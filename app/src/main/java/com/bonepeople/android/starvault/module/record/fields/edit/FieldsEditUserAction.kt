@@ -7,4 +7,6 @@ sealed interface FieldsEditUserAction {
     object ClickConfirm : FieldsEditUserAction
     // 用户长按完成删除字段
     object ClickDelete : FieldsEditUserAction
+    // 用户点击重试保存
+    object ClickRetry : FieldsEditUserAction
 }

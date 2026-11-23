@@ -14,6 +14,12 @@ data class RecordDetailState(
     val tags: List<VaultTagDefinitionInfo> = emptyList(),
     @SerializedName("fields")
     val fields: List<Field> = emptyList(),
+    @SerializedName("saving")
+    val saving: Boolean = false,
+    @SerializedName("progress")
+    val progress: Progress? = null,
+    @SerializedName("saveError")
+    val saveError: String = "",
 ) {
     data class Field(
         @SerializedName("id")
@@ -61,6 +67,17 @@ data class RecordDetailState(
             title = "超长标签",
             tags = listOf(VaultTagDefinitionInfo(id = "tag-long", name = "这是一个很长很长很长很长很长很长很长很长的标签名称")),
         )
+
+        val Deleting = Normal.copy(saving = true, progress = Progress.WRITING)
+
+        val DeleteFailed = Normal.copy(saveError = "记录尚未删除。无法写入密码库文件，请检查文件位置、授权、连接和剩余空间后重试。")
+    }
+
+    enum class Progress {
+        PREPARING,
+        WRITING,
+        VERIFYING,
+        FINALIZING,
     }
 
     companion object {

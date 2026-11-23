@@ -6,9 +6,16 @@ import com.bonepeople.android.base.util.CoroutineExtension.launchOnDefault
 import com.bonepeople.android.starvault.global.VaultManager
 import com.bonepeople.android.starvault.global.data.VaultFieldInfo
 import com.bonepeople.android.starvault.global.data.VaultTagDefinitionInfo
+import com.bonepeople.android.starvault.global.storage.VaultChangeCommitter
+import com.bonepeople.android.starvault.global.storage.VaultSaveState
+import com.bonepeople.android.starvault.global.storage.VaultStorageException
+import com.bonepeople.android.starvault.global.storage.VaultStorageProgressStage
+import com.bonepeople.android.starvault.global.util.VaultSaveErrorUtil
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 
@@ -17,8 +24,16 @@ class RecordDetailPageModel : ViewModel() {
     private val _effect = Channel<RecordDetailEffect>(capacity = Channel.UNLIMITED)
     val effect = _effect.receiveAsFlow()
     private var initialized = false
-    private var recordId: String = ""
+    private var finishing = false
+    var recordId: String = ""
+        private set
     private var recordFields: List<VaultFieldInfo> = emptyList()
+
+    init {
+        viewModelScope.launchOnDefault {
+            VaultChangeCommitter.saveState.collect { saveState -> onSaveStateChanged(saveState) }
+        }
+    }
 
     fun init(recordId: String) {
         if (initialized) return
@@ -37,22 +52,26 @@ class RecordDetailPageModel : ViewModel() {
             is RecordDetailUserAction.FieldDeleted -> onFieldDeleted(action.fieldId)
             is RecordDetailUserAction.TagsUpdated -> onTagsUpdated(action.tags)
             RecordDetailUserAction.ClickDelete -> onDeleteClicked()
+            RecordDetailUserAction.ClickRetry -> onRetryClicked()
         }
     }
 
     private fun onTagsClicked() {
+        if (!canEdit()) return
         viewModelScope.launchOnDefault {
             _effect.send(RecordDetailEffect.OpenTagsEdit(uiState.value.tags))
         }
     }
 
     private fun onAddFieldClicked() {
+        if (!canEdit()) return
         viewModelScope.launchOnDefault {
             _effect.send(RecordDetailEffect.OpenFieldsSelect(recordFields.map { it.definitionId }))
         }
     }
 
     private fun onFieldDefinitionSelected(definitionId: String) {
+        if (!canEdit()) return
         if (definitionId.isEmpty()) return
         if (recordFields.any { it.definitionId == definitionId }) return
         if (VaultManager.findFieldDefinitionById(definitionId) == null) return
@@ -64,6 +83,7 @@ class RecordDetailPageModel : ViewModel() {
     }
 
     private fun onFieldClicked(fieldId: String) {
+        if (!canEdit()) return
         val field = recordFields.firstOrNull { it.id == fieldId } ?: return
         viewModelScope.launchOnDefault {
             _effect.send(RecordDetailEffect.OpenFieldsEdit(field))
@@ -71,11 +91,12 @@ class RecordDetailPageModel : ViewModel() {
     }
 
     private fun onTagsUpdated(tags: List<VaultTagDefinitionInfo>) {
-        val resolvedTags = VaultManager.updateRecordTags(recordId, tags)
-        uiState.update { it.copy(tags = resolvedTags) }
+        if (uiState.value.saving || uiState.value.saveError.isNotEmpty()) return
+        uiState.update { it.copy(tags = tags) }
     }
 
     private fun onFieldSaved(field: VaultFieldInfo) {
+        if (uiState.value.saving || uiState.value.saveError.isNotEmpty()) return
         if (field.id.isEmpty() || field.snapshotList.isEmpty()) return
         if (VaultManager.findFieldDefinitionById(field.definitionId) == null) return
         val fieldExists = recordFields.any { it.id == field.id }
@@ -85,22 +106,89 @@ class RecordDetailPageModel : ViewModel() {
             recordFields + field
         }
         uiState.update { it.copy(fields = recordFields.map { item -> item.toStateField() }) }
-        VaultManager.updateRecordFields(recordId, recordFields)
     }
 
     private fun onDeleteClicked() {
+        if (!canEdit()) return
         if (VaultManager.findRecordById(recordId) == null) return
-        VaultManager.deleteRecord(recordId)
+        beginSave()
         viewModelScope.launchOnDefault {
-            _effect.send(RecordDetailEffect.FinishDeleted)
+            persistDelete(retry = false)
         }
     }
 
     private fun onFieldDeleted(fieldId: String) {
+        if (uiState.value.saving || uiState.value.saveError.isNotEmpty()) return
         if (recordFields.none { it.id == fieldId }) return
         recordFields = recordFields.filterNot { it.id == fieldId }
         uiState.update { it.copy(fields = recordFields.map { item -> item.toStateField() }) }
-        VaultManager.deleteRecordField(recordId, fieldId)
+    }
+
+    private fun onRetryClicked() {
+        if (uiState.value.saving || uiState.value.saveError.isEmpty()) return
+        beginSave()
+        viewModelScope.launchOnDefault {
+            persistDelete(retry = true)
+        }
+    }
+
+    private fun canEdit(): Boolean {
+        return !finishing && !uiState.value.saving && uiState.value.saveError.isEmpty()
+    }
+
+    private fun beginSave() {
+        uiState.update { it.copy(saving = true, progress = RecordDetailState.Progress.PREPARING, saveError = "") }
+    }
+
+    private suspend fun persistDelete(retry: Boolean) {
+        try {
+            val result = if (retry) {
+                VaultChangeCommitter.retry()
+            } else {
+                VaultChangeCommitter.commit { vault -> VaultManager.withoutRecord(vault, recordId) }
+            }
+            if (result == null) {
+                finishFailedDelete("当前没有可重试的未保存内容，请返回后重新进入密码库。")
+                return
+            }
+            if (VaultManager.findRecordById(recordId) != null) {
+                finishFailedDelete("待删除的记录已失效，请返回后重新进入密码库。")
+                return
+            }
+        } catch (exception: VaultStorageException) {
+            finishFailedDelete(VaultSaveErrorUtil.message(exception))
+            return
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (_: RuntimeException) {
+            finishFailedDelete("删除记录时发生未知故障，请重试。")
+            return
+        }
+        finishing = true
+        uiState.update { it.copy(saving = false, progress = null, saveError = "") }
+        _effect.send(RecordDetailEffect.FinishDeleted)
+    }
+
+    private fun finishFailedDelete(message: String) {
+        uiState.update { it.copy(saving = false, progress = null, saveError = "记录尚未删除。$message") }
+    }
+
+    private fun onSaveStateChanged(saveState: VaultSaveState) {
+        if (!uiState.value.saving) return
+        val progress = when (saveState) {
+            VaultSaveState.Idle,
+            is VaultSaveState.Saved,
+            is VaultSaveState.SaveFailed -> return
+
+            VaultSaveState.Pending -> RecordDetailState.Progress.PREPARING
+            is VaultSaveState.Saving -> when (saveState.stage) {
+                VaultStorageProgressStage.PREPARING_CANDIDATE -> RecordDetailState.Progress.PREPARING
+                VaultStorageProgressStage.WRITING_TARGET -> RecordDetailState.Progress.WRITING
+                VaultStorageProgressStage.VERIFYING_READ_BACK -> RecordDetailState.Progress.VERIFYING
+                VaultStorageProgressStage.COMMIT_COMPLETE -> RecordDetailState.Progress.FINALIZING
+            }
+        }
+        uiState.update { state -> if (state.saving) state.copy(progress = progress) else state }
     }
 
     private fun loadRecord() {

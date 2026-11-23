@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -29,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -74,7 +78,13 @@ class FieldsEditFragment : BaseFragment() {
             val fieldJson = requireArguments().getString(ARG_FIELD_JSON)
             AppGson.toObject<VaultFieldInfo>(fieldJson)
         }.getOrDefault(VaultFieldInfo())
-        viewModel.init(field)
+        val recordId = requireArguments().getString(ARG_RECORD_ID).orEmpty()
+        viewModel.init(recordId, field)
+    }
+
+    override fun handleBackPress() {
+        val state = viewModel.uiState.value
+        if (!state.saving) super.handleBackPress()
     }
 
     private fun finishSaved(field: VaultFieldInfo) {
@@ -142,6 +152,7 @@ class FieldsEditFragment : BaseFragment() {
                 onValueChange = {},
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(text = "信息类型") },
+                enabled = !uiState.saving && uiState.saveError.isEmpty(),
                 readOnly = true,
                 singleLine = true,
             )
@@ -155,6 +166,7 @@ class FieldsEditFragment : BaseFragment() {
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(valueFocusRequester),
+                enabled = !uiState.saving && uiState.saveError.isEmpty(),
                 label = { Text(text = "内容") },
                 isError = uiState.valueError.isNotEmpty(),
                 supportingText = when {
@@ -178,13 +190,50 @@ class FieldsEditFragment : BaseFragment() {
                 ),
             )
             Spacer(Modifier.height(16.dp))
-            Button(
-                onClick = ClickExtension.rememberSingleClick { action(FieldsEditUserAction.ClickConfirm) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(text = "确认")
+            if (uiState.saving) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(Modifier.size(12.dp))
+                    Text(
+                        text = progressText(uiState.progress ?: FieldsEditState.Progress.PREPARING),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
             }
-            if (uiState.id.isNotEmpty()) {
+            if (uiState.saveError.isNotEmpty()) {
+                Text(
+                    text = uiState.saveError,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Spacer(Modifier.height(16.dp))
+            }
+            Button(
+                onClick = ClickExtension.rememberSingleClick {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    action(if (uiState.saveError.isNotEmpty()) FieldsEditUserAction.ClickRetry else FieldsEditUserAction.ClickConfirm)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !uiState.saving,
+            ) {
+                Text(
+                    text = when {
+                        uiState.saving -> "正在保存…"
+                        uiState.saveError.isNotEmpty() -> "重试保存"
+                        else -> "确认"
+                    },
+                )
+            }
+            if (uiState.id.isNotEmpty() && !uiState.saving && uiState.saveError.isEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 HoldToDeleteButton.Content(
                     text = "删除信息项",
@@ -237,9 +286,19 @@ class FieldsEditFragment : BaseFragment() {
         }
     }
 
+    private fun progressText(progress: FieldsEditState.Progress): String {
+        return when (progress) {
+            FieldsEditState.Progress.PREPARING -> "正在准备密码库数据"
+            FieldsEditState.Progress.WRITING -> "正在写入密码库文件"
+            FieldsEditState.Progress.VERIFYING -> "正在读取并验证密码库"
+            FieldsEditState.Progress.FINALIZING -> "正在完成保存"
+        }
+    }
+
     companion object {
         private const val EXTRA_RESULT_JSON = "result_json"
         private const val ARG_FIELD_JSON = "field_json"
+        private const val ARG_RECORD_ID = "record_id"
 
         fun parseResult(
             intent: Intent?,
@@ -259,9 +318,12 @@ class FieldsEditFragment : BaseFragment() {
             }
         }
 
-        fun newInstance(field: VaultFieldInfo): FieldsEditFragment {
+        fun newInstance(recordId: String, field: VaultFieldInfo): FieldsEditFragment {
             return FieldsEditFragment().apply {
-                arguments = bundleOf(ARG_FIELD_JSON to AppGson.toJson(field))
+                arguments = bundleOf(
+                    ARG_RECORD_ID to recordId,
+                    ARG_FIELD_JSON to AppGson.toJson(field),
+                )
             }
         }
     }

@@ -60,6 +60,7 @@ object ReorderableTagFlow {
         tags: List<VaultTagDefinitionInfo>,
         onMove: (from: Int, to: Int) -> Unit,
         modifier: Modifier = Modifier,
+        enabled: Boolean = true,
         horizontalSpacing: Dp = 6.dp,
         verticalSpacing: Dp = 4.dp,
         chipContent: @Composable (tag: VaultTagDefinitionInfo) -> Unit,
@@ -147,8 +148,8 @@ object ReorderableTagFlow {
                                 // 被拖动项在 FlowRow 中只保留透明占位，实际标签由外层浮动副本绘制
                                 .graphicsLayer { alpha = if (isDragging) 0f else 1f }
                                 .then(if (isDragging) Modifier else Modifier.animatePlacement())
-                                .pointerInput(tag.id) {
-                                    detectDragGesturesAfterLongPress(
+                                .pointerInput(tag.id, enabled) {
+                                    if (enabled) detectDragGesturesAfterLongPress(
                                         onDragStart = { touchOffset ->
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             val tagRect = slotRectsByTagId[tag.id]
