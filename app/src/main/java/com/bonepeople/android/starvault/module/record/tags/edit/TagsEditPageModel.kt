@@ -10,15 +10,18 @@ import com.bonepeople.android.starvault.global.storage.VaultSaveState
 import com.bonepeople.android.starvault.global.storage.VaultStorageException
 import com.bonepeople.android.starvault.global.storage.VaultStorageProgressStage
 import com.bonepeople.android.starvault.global.util.VaultSaveErrorUtil
+import com.bonepeople.android.starvault.ui.component.VaultSaveDialogState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 
 class TagsEditPageModel : ViewModel() {
     val uiState: MutableStateFlow<TagsEditState> = MutableStateFlow(TagsEditState.Default)
+    private val mutableSaveDialogState = MutableStateFlow<VaultSaveDialogState>(VaultSaveDialogState.Hidden)
+    val saveDialogState = mutableSaveDialogState.asStateFlow()
     private val _effect = Channel<TagsEditEffect>(capacity = Channel.UNLIMITED)
     val effect = _effect.receiveAsFlow()
     private var initialized = false
@@ -135,17 +138,18 @@ class TagsEditPageModel : ViewModel() {
     }
 
     private fun onRetryClicked() {
-        if (uiState.value.saving || uiState.value.saveError.isEmpty() || pendingTags == null) return
+        if (mutableSaveDialogState.value !is VaultSaveDialogState.Failed || pendingTags == null) return
         beginSave()
         persistTags(retry = true)
     }
 
     private fun canEdit(): Boolean {
-        return !finishing && !uiState.value.saving && uiState.value.saveError.isEmpty()
+        return !finishing && mutableSaveDialogState.value is VaultSaveDialogState.Hidden
     }
 
     private fun beginSave() {
-        uiState.update { it.copy(saving = true, progress = TagsEditState.Progress.PREPARING, saveError = "", pendingUndo = null) }
+        uiState.update { it.copy(pendingUndo = null) }
+        mutableSaveDialogState.value = VaultSaveDialogState.Saving(VaultStorageProgressStage.PREPARING_CANDIDATE)
     }
 
     private fun persistTags(retry: Boolean) {
@@ -169,7 +173,8 @@ class TagsEditPageModel : ViewModel() {
                 val resolvedTags = VaultManager.findTagDefinitionsByIds(savedRecord.tagDefinitionIdList)
                 finishing = true
                 pendingTags = null
-                uiState.update { it.copy(saving = false, progress = null, saveError = "", tags = resolvedTags) }
+                uiState.update { it.copy(tags = resolvedTags) }
+                mutableSaveDialogState.value = VaultSaveDialogState.Hidden
                 _effect.send(TagsEditEffect.FinishWithResult(resolvedTags))
             } catch (exception: VaultStorageException) {
                 finishFailedSave(VaultSaveErrorUtil.message(exception))
@@ -182,25 +187,19 @@ class TagsEditPageModel : ViewModel() {
     }
 
     private fun finishFailedSave(message: String) {
-        uiState.update { it.copy(saving = false, progress = null, saveError = "标签变更尚未保存。$message") }
+        mutableSaveDialogState.value = VaultSaveDialogState.Failed("标签变更尚未保存。$message")
     }
 
     private fun onSaveStateChanged(saveState: VaultSaveState) {
-        if (!uiState.value.saving) return
-        val progress = when (saveState) {
+        val stage = when (saveState) {
             VaultSaveState.Idle,
             is VaultSaveState.Saved,
             is VaultSaveState.SaveFailed -> return
 
-            VaultSaveState.Pending -> TagsEditState.Progress.PREPARING
-            is VaultSaveState.Saving -> when (saveState.stage) {
-                VaultStorageProgressStage.PREPARING_CANDIDATE -> TagsEditState.Progress.PREPARING
-                VaultStorageProgressStage.WRITING_TARGET -> TagsEditState.Progress.WRITING
-                VaultStorageProgressStage.VERIFYING_READ_BACK -> TagsEditState.Progress.VERIFYING
-                VaultStorageProgressStage.COMMIT_COMPLETE -> TagsEditState.Progress.FINALIZING
-            }
+            VaultSaveState.Pending -> VaultStorageProgressStage.PREPARING_CANDIDATE
+            is VaultSaveState.Saving -> saveState.stage
         }
-        uiState.update { state -> if (state.saving) state.copy(progress = progress) else state }
+        mutableSaveDialogState.update { current -> if (current is VaultSaveDialogState.Saving) current.copy(stage = stage) else current }
     }
 
     private fun TagsEditState.withUpdatedRecommendations(): TagsEditState {

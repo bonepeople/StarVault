@@ -12,16 +12,19 @@ import com.bonepeople.android.starvault.global.storage.VaultSaveState
 import com.bonepeople.android.starvault.global.storage.VaultStorageException
 import com.bonepeople.android.starvault.global.storage.VaultStorageProgressStage
 import com.bonepeople.android.starvault.global.util.VaultSaveErrorUtil
+import com.bonepeople.android.starvault.ui.component.VaultSaveDialogState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import java.util.UUID
 
 class FieldsEditPageModel : ViewModel() {
     val uiState: MutableStateFlow<FieldsEditState> = MutableStateFlow(FieldsEditState.Default)
+    private val mutableSaveDialogState = MutableStateFlow<VaultSaveDialogState>(VaultSaveDialogState.Hidden)
+    val saveDialogState = mutableSaveDialogState.asStateFlow()
     private val _effect = Channel<FieldsEditEffect>(capacity = Channel.UNLIMITED)
     val effect = _effect.receiveAsFlow()
     private var initialized = false
@@ -126,17 +129,18 @@ class FieldsEditPageModel : ViewModel() {
     }
 
     private fun onRetryClicked() {
-        if (uiState.value.saving || uiState.value.saveError.isEmpty() || pendingChange == null) return
+        if (mutableSaveDialogState.value !is VaultSaveDialogState.Failed || pendingChange == null) return
         beginSave()
         persistChange(retry = true)
     }
 
     private fun canEdit(): Boolean {
-        return !finishing && !uiState.value.saving && uiState.value.saveError.isEmpty()
+        return !finishing && mutableSaveDialogState.value is VaultSaveDialogState.Hidden
     }
 
     private fun beginSave() {
-        uiState.update { it.copy(saving = true, progress = FieldsEditState.Progress.PREPARING, valueError = "", saveError = "") }
+        uiState.update { it.copy(valueError = "") }
+        mutableSaveDialogState.value = VaultSaveDialogState.Saving(VaultStorageProgressStage.PREPARING_CANDIDATE)
     }
 
     private fun persistChange(retry: Boolean, change: ((VaultInfo) -> VaultInfo)? = null) {
@@ -168,7 +172,7 @@ class FieldsEditPageModel : ViewModel() {
             }
             finishing = true
             pendingChange = null
-            uiState.update { it.copy(saving = false, progress = null, saveError = "") }
+            mutableSaveDialogState.value = VaultSaveDialogState.Hidden
             when (pending) {
                 is PendingChange.Save -> finishSaved(pending.field)
                 is PendingChange.Delete -> _effect.send(FieldsEditEffect.FinishDeleted(pending.fieldId))
@@ -188,25 +192,19 @@ class FieldsEditPageModel : ViewModel() {
             is PendingChange.Save,
             null -> "信息项变更尚未保存。"
         }
-        uiState.update { it.copy(saving = false, progress = null, saveError = "$prefix$message") }
+        mutableSaveDialogState.value = VaultSaveDialogState.Failed("$prefix$message")
     }
 
     private fun onSaveStateChanged(saveState: VaultSaveState) {
-        if (!uiState.value.saving) return
-        val progress = when (saveState) {
+        val stage = when (saveState) {
             VaultSaveState.Idle,
             is VaultSaveState.Saved,
             is VaultSaveState.SaveFailed -> return
 
-            VaultSaveState.Pending -> FieldsEditState.Progress.PREPARING
-            is VaultSaveState.Saving -> when (saveState.stage) {
-                VaultStorageProgressStage.PREPARING_CANDIDATE -> FieldsEditState.Progress.PREPARING
-                VaultStorageProgressStage.WRITING_TARGET -> FieldsEditState.Progress.WRITING
-                VaultStorageProgressStage.VERIFYING_READ_BACK -> FieldsEditState.Progress.VERIFYING
-                VaultStorageProgressStage.COMMIT_COMPLETE -> FieldsEditState.Progress.FINALIZING
-            }
+            VaultSaveState.Pending -> VaultStorageProgressStage.PREPARING_CANDIDATE
+            is VaultSaveState.Saving -> saveState.stage
         }
-        uiState.update { state -> if (state.saving) state.copy(progress = progress) else state }
+        mutableSaveDialogState.update { current -> if (current is VaultSaveDialogState.Saving) current.copy(stage = stage) else current }
     }
 
     private sealed interface PendingChange {

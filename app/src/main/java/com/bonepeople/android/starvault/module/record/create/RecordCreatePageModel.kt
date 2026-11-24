@@ -11,16 +11,19 @@ import com.bonepeople.android.starvault.global.storage.VaultSaveState
 import com.bonepeople.android.starvault.global.storage.VaultStorageException
 import com.bonepeople.android.starvault.global.storage.VaultStorageProgressStage
 import com.bonepeople.android.starvault.global.util.VaultSaveErrorUtil
+import com.bonepeople.android.starvault.ui.component.VaultSaveDialogState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import java.util.UUID
 
 class RecordCreatePageModel : ViewModel() {
     val uiState: MutableStateFlow<RecordCreateState> = MutableStateFlow(RecordCreateState.Default)
+    private val mutableSaveDialogState = MutableStateFlow<VaultSaveDialogState>(VaultSaveDialogState.Hidden)
+    val saveDialogState = mutableSaveDialogState.asStateFlow()
     private val _effect = Channel<RecordCreateEffect>(capacity = Channel.UNLIMITED)
     val effect = _effect.receiveAsFlow()
     private var pendingRecord: VaultRecordInfo? = null
@@ -42,24 +45,24 @@ class RecordCreatePageModel : ViewModel() {
     }
 
     private fun onTitleUpdated(title: String) {
-        if (uiState.value.saving || uiState.value.saveError.isNotEmpty()) return
+        if (mutableSaveDialogState.value !is VaultSaveDialogState.Hidden) return
         uiState.update { it.copy(title = title, titleError = "") }
     }
 
     private fun onTagsClicked() {
-        if (uiState.value.saving || uiState.value.saveError.isNotEmpty()) return
+        if (mutableSaveDialogState.value !is VaultSaveDialogState.Hidden) return
         viewModelScope.launchOnDefault {
             _effect.send(RecordCreateEffect.OpenTagsEdit(uiState.value.tags))
         }
     }
 
     private fun onTagsUpdated(tags: List<VaultTagDefinitionInfo>) {
-        if (uiState.value.saving || uiState.value.saveError.isNotEmpty()) return
+        if (mutableSaveDialogState.value !is VaultSaveDialogState.Hidden) return
         uiState.update { it.copy(tags = tags) }
     }
 
     private fun onNextClicked() {
-        if (uiState.value.saving || uiState.value.saveError.isNotEmpty()) return
+        if (mutableSaveDialogState.value !is VaultSaveDialogState.Hidden) return
         val title = uiState.value.title.trim()
         if (title.isEmpty()) {
             uiState.update { it.copy(titleError = "请输入名称") }
@@ -76,14 +79,15 @@ class RecordCreatePageModel : ViewModel() {
     }
 
     private fun onRetryClicked() {
-        if (uiState.value.saving || uiState.value.saveError.isEmpty()) return
+        if (mutableSaveDialogState.value !is VaultSaveDialogState.Failed) return
         val record = pendingRecord ?: return
         beginSave()
         saveRecord(record, uiState.value.tags, retry = true)
     }
 
     private fun beginSave() {
-        uiState.update { it.copy(saving = true, progress = RecordCreateState.Progress.PREPARING, titleError = "", saveError = "") }
+        uiState.update { it.copy(titleError = "") }
+        mutableSaveDialogState.value = VaultSaveDialogState.Saving(VaultStorageProgressStage.PREPARING_CANDIDATE)
     }
 
     private fun saveRecord(record: VaultRecordInfo, tags: List<VaultTagDefinitionInfo>, retry: Boolean) {
@@ -112,30 +116,24 @@ class RecordCreatePageModel : ViewModel() {
                 return@launchOnDefault
             }
             pendingRecord = null
-            uiState.update { it.copy(saving = false, progress = null, saveError = "") }
+            mutableSaveDialogState.value = VaultSaveDialogState.Hidden
             _effect.send(RecordCreateEffect.OpenDetail(record.id))
         }
     }
 
     private fun finishFailedSave(message: String) {
-        uiState.update { it.copy(saving = false, progress = null, saveError = "记录尚未保存。$message") }
+        mutableSaveDialogState.value = VaultSaveDialogState.Failed("记录尚未保存。$message")
     }
 
     private fun onSaveStateChanged(saveState: VaultSaveState) {
-        if (!uiState.value.saving) return
-        val progress = when (saveState) {
+        val stage = when (saveState) {
             VaultSaveState.Idle,
             is VaultSaveState.Saved,
             is VaultSaveState.SaveFailed -> return
 
-            VaultSaveState.Pending -> RecordCreateState.Progress.PREPARING
-            is VaultSaveState.Saving -> when (saveState.stage) {
-                VaultStorageProgressStage.PREPARING_CANDIDATE -> RecordCreateState.Progress.PREPARING
-                VaultStorageProgressStage.WRITING_TARGET -> RecordCreateState.Progress.WRITING
-                VaultStorageProgressStage.VERIFYING_READ_BACK -> RecordCreateState.Progress.VERIFYING
-                VaultStorageProgressStage.COMMIT_COMPLETE -> RecordCreateState.Progress.FINALIZING
-            }
+            VaultSaveState.Pending -> VaultStorageProgressStage.PREPARING_CANDIDATE
+            is VaultSaveState.Saving -> saveState.stage
         }
-        uiState.update { state -> if (state.saving) state.copy(progress = progress) else state }
+        mutableSaveDialogState.update { current -> if (current is VaultSaveDialogState.Saving) current.copy(stage = stage) else current }
     }
 }

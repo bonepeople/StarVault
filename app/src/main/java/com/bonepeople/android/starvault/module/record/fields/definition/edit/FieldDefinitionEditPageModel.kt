@@ -11,16 +11,19 @@ import com.bonepeople.android.starvault.global.storage.VaultStorageException
 import com.bonepeople.android.starvault.global.storage.VaultStorageProgressStage
 import com.bonepeople.android.starvault.global.util.FieldDefinitionUtil
 import com.bonepeople.android.starvault.global.util.VaultSaveErrorUtil
+import com.bonepeople.android.starvault.ui.component.VaultSaveDialogState
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 
 class FieldDefinitionEditPageModel : ViewModel() {
     val uiState: MutableStateFlow<FieldDefinitionEditState> = MutableStateFlow(FieldDefinitionEditState.Default)
+    private val mutableSaveDialogState = MutableStateFlow<VaultSaveDialogState>(VaultSaveDialogState.Hidden)
+    val saveDialogState = mutableSaveDialogState.asStateFlow()
     private val _effect = Channel<FieldDefinitionEditEffect>(capacity = Channel.UNLIMITED)
     val effect = _effect.receiveAsFlow()
     private var initialized = false
@@ -55,17 +58,17 @@ class FieldDefinitionEditPageModel : ViewModel() {
     }
 
     private fun onNameUpdated(name: String) {
-        if (uiState.value.saving || uiState.value.saveError.isNotEmpty()) return
+        if (mutableSaveDialogState.value !is VaultSaveDialogState.Hidden) return
         uiState.update { it.copy(name = name, nameError = "") }
     }
 
     private fun onDescriptionUpdated(description: String) {
-        if (uiState.value.saving || uiState.value.saveError.isNotEmpty()) return
+        if (mutableSaveDialogState.value !is VaultSaveDialogState.Hidden) return
         uiState.update { it.copy(description = description) }
     }
 
     private fun onConfirmClicked() {
-        if (uiState.value.saving || uiState.value.saveError.isNotEmpty()) return
+        if (mutableSaveDialogState.value !is VaultSaveDialogState.Hidden) return
         val name = uiState.value.name.trim()
         val description = uiState.value.description
         val normalizedName = FieldDefinitionUtil.normalizeName(name)
@@ -88,14 +91,15 @@ class FieldDefinitionEditPageModel : ViewModel() {
     }
 
     private fun onRetryClicked() {
-        if (uiState.value.saving || uiState.value.saveError.isEmpty()) return
+        if (mutableSaveDialogState.value !is VaultSaveDialogState.Failed) return
         val definition = pendingDefinition ?: return
         beginSave()
         saveDefinition(definition, retry = true)
     }
 
     private fun beginSave() {
-        uiState.update { it.copy(saving = true, progress = FieldDefinitionEditState.Progress.PREPARING, nameError = "", saveError = "") }
+        uiState.update { it.copy(nameError = "") }
+        mutableSaveDialogState.value = VaultSaveDialogState.Saving(VaultStorageProgressStage.PREPARING_CANDIDATE)
     }
 
     private fun saveDefinition(definition: VaultFieldDefinitionInfo, retry: Boolean) {
@@ -124,30 +128,24 @@ class FieldDefinitionEditPageModel : ViewModel() {
                 return@launchOnDefault
             }
             pendingDefinition = null
-            uiState.update { it.copy(saving = false, progress = null, saveError = "") }
+            mutableSaveDialogState.value = VaultSaveDialogState.Hidden
             _effect.send(FieldDefinitionEditEffect.FinishCreated(definition.id))
         }
     }
 
     private fun finishFailedSave(message: String) {
-        uiState.update { it.copy(saving = false, progress = null, saveError = "信息类型尚未保存。$message") }
+        mutableSaveDialogState.value = VaultSaveDialogState.Failed("信息类型尚未保存。$message")
     }
 
     private fun onSaveStateChanged(saveState: VaultSaveState) {
-        if (!uiState.value.saving) return
-        val progress = when (saveState) {
+        val stage = when (saveState) {
             VaultSaveState.Idle,
             is VaultSaveState.Saved,
             is VaultSaveState.SaveFailed -> return
 
-            VaultSaveState.Pending -> FieldDefinitionEditState.Progress.PREPARING
-            is VaultSaveState.Saving -> when (saveState.stage) {
-                VaultStorageProgressStage.PREPARING_CANDIDATE -> FieldDefinitionEditState.Progress.PREPARING
-                VaultStorageProgressStage.WRITING_TARGET -> FieldDefinitionEditState.Progress.WRITING
-                VaultStorageProgressStage.VERIFYING_READ_BACK -> FieldDefinitionEditState.Progress.VERIFYING
-                VaultStorageProgressStage.COMMIT_COMPLETE -> FieldDefinitionEditState.Progress.FINALIZING
-            }
+            VaultSaveState.Pending -> VaultStorageProgressStage.PREPARING_CANDIDATE
+            is VaultSaveState.Saving -> saveState.stage
         }
-        uiState.update { state -> if (state.saving) state.copy(progress = progress) else state }
+        mutableSaveDialogState.update { current -> if (current is VaultSaveDialogState.Saving) current.copy(stage = stage) else current }
     }
 }

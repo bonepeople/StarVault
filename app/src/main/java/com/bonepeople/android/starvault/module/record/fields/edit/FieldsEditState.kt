@@ -15,12 +15,6 @@ data class FieldsEditState(
     val valueError: String = "",
     @SerializedName("history")
     val history: List<HistoryItem> = emptyList(),
-    @SerializedName("saving")
-    val saving: Boolean = false,
-    @SerializedName("progress")
-    val progress: Progress? = null,
-    @SerializedName("saveError")
-    val saveError: String = "",
 ) {
     data class HistoryItem(
         @SerializedName("value")
@@ -45,17 +39,6 @@ data class FieldsEditState(
         )
 
         val WithError = FieldsEditState(valueError = "请输入内容")
-
-        val Saving = Normal.copy(saving = true, progress = Progress.WRITING)
-
-        val SaveFailed = Normal.copy(saveError = "信息项变更尚未保存。无法写入密码库文件，请检查文件位置、授权、连接和剩余空间后重试。")
-    }
-
-    enum class Progress {
-        PREPARING,
-        WRITING,
-        VERIFYING,
-        FINALIZING,
     }
 
     companion object {

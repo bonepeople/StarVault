@@ -7,11 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -20,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,16 +39,27 @@ import com.bonepeople.android.base.util.FlowExtension.observeWithLifecycle
 import com.bonepeople.android.starvault.global.base.BaseFragment
 import com.bonepeople.android.starvault.global.data.VaultFieldInfo
 import com.bonepeople.android.starvault.global.data.VaultTagDefinitionInfo
-import com.bonepeople.android.starvault.global.util.ClickExtension
 import com.bonepeople.android.starvault.global.util.ClickExtension.singleClick
 import com.bonepeople.android.starvault.module.record.fields.edit.FieldsEditFragment
 import com.bonepeople.android.starvault.module.record.fields.select.FieldsSelectFragment
 import com.bonepeople.android.starvault.module.record.tags.edit.TagsEditFragment
 import com.bonepeople.android.starvault.ui.component.HoldToDeleteButton
 import com.bonepeople.android.starvault.ui.component.RecordTag
+import com.bonepeople.android.starvault.ui.component.VaultSaveDialogFragment
+import com.bonepeople.android.starvault.ui.component.VaultSaveDialogHost
+import com.bonepeople.android.starvault.ui.component.VaultSaveDialogState
 
-class RecordDetailFragment : BaseFragment() {
+class RecordDetailFragment : BaseFragment(), VaultSaveDialogHost {
     private val viewModel: RecordDetailPageModel by viewModels()
+    override val saveDialogState get() = viewModel.saveDialogState
+
+    override fun retrySave() {
+        viewModel.dispatch(RecordDetailUserAction.ClickRetry)
+    }
+
+    override fun exitAfterSaveFailure() {
+        super.handleBackPress()
+    }
 
     @Composable
     override fun Content() {
@@ -70,11 +78,9 @@ class RecordDetailFragment : BaseFragment() {
         }
         val recordId = requireArguments().getString(ARG_RECORD_ID).orEmpty()
         viewModel.init(recordId)
-    }
-
-    override fun handleBackPress() {
-        val state = viewModel.uiState.value
-        if (!state.saving) super.handleBackPress()
+        saveDialogState.observeWithLifecycle(viewLifecycleOwner, Lifecycle.State.RESUMED) { state ->
+            if (state !is VaultSaveDialogState.Hidden) VaultSaveDialogFragment.show(childFragmentManager)
+        }
     }
 
     private fun openTagsEdit(tags: List<VaultTagDefinitionInfo>) {
@@ -87,6 +93,7 @@ class RecordDetailFragment : BaseFragment() {
     }
 
     private fun finishDeleted() {
+        VaultSaveDialogFragment.dismiss(childFragmentManager)
         requireActivity().setResult(Activity.RESULT_OK)
         requireActivity().finishAfterTransition()
     }
@@ -146,7 +153,6 @@ class RecordDetailFragment : BaseFragment() {
                 }
 
                 else -> {
-                    val editingEnabled = !uiState.saving && uiState.saveError.isEmpty()
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(vertical = 8.dp),
@@ -155,7 +161,6 @@ class RecordDetailFragment : BaseFragment() {
                             Header(
                                 title = uiState.title,
                                 tags = uiState.tags,
-                                editable = editingEnabled,
                                 onEditTags = { action(RecordDetailUserAction.ClickTags) },
                             )
                             HorizontalDivider(
@@ -170,7 +175,6 @@ class RecordDetailFragment : BaseFragment() {
                         ) { field ->
                             FieldRow(
                                 field = field,
-                                enabled = editingEnabled,
                                 onClick = {
                                     action(RecordDetailUserAction.ClickField(field.id))
                                 },
@@ -181,28 +185,16 @@ class RecordDetailFragment : BaseFragment() {
                             )
                         }
                         item(key = "ADD_FIELD", contentType = "CONTENT_TYPE_ADD_FIELD_ITEM") {
-                            AddFieldRow(
-                                enabled = editingEnabled,
-                                onClick = { action(RecordDetailUserAction.ClickAddField) },
-                            )
+                            AddFieldRow(onClick = { action(RecordDetailUserAction.ClickAddField) })
                         }
-                        if (uiState.saving || uiState.saveError.isNotEmpty()) {
-                            item(key = "SAVE_STATUS", contentType = "CONTENT_TYPE_SAVE_STATUS") {
-                                SaveStatus(
-                                    uiState = uiState,
-                                    onRetry = { action(RecordDetailUserAction.ClickRetry) },
-                                )
-                            }
-                        } else {
-                            item(key = "DELETE_RECORD", contentType = "CONTENT_TYPE_DELETE_RECORD") {
-                                HoldToDeleteButton.Content(
-                                    text = "删除记录",
-                                    onHoldComplete = { action(RecordDetailUserAction.ClickDelete) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                                )
-                            }
+                        item(key = "DELETE_RECORD", contentType = "CONTENT_TYPE_DELETE_RECORD") {
+                            HoldToDeleteButton.Content(
+                                text = "删除记录",
+                                onHoldComplete = { action(RecordDetailUserAction.ClickDelete) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                            )
                         }
                     }
                 }
@@ -214,7 +206,6 @@ class RecordDetailFragment : BaseFragment() {
     private fun Header(
         title: String,
         tags: List<VaultTagDefinitionInfo>,
-        editable: Boolean,
         onEditTags: () -> Unit,
         modifier: Modifier = Modifier,
     ) {
@@ -231,20 +222,19 @@ class RecordDetailFragment : BaseFragment() {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            RecordTag.TagSection(tags = tags, editable = editable, onEdit = onEditTags)
+            RecordTag.TagSection(tags = tags, editable = true, onEdit = onEditTags)
         }
     }
 
     @Composable
     private fun AddFieldRow(
-        enabled: Boolean,
         onClick: () -> Unit,
         modifier: Modifier = Modifier,
     ) {
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .singleClick(enabled = enabled, onClick = onClick)
+                .singleClick(onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -266,14 +256,13 @@ class RecordDetailFragment : BaseFragment() {
     @Composable
     private fun FieldRow(
         field: RecordDetailState.Field,
-        enabled: Boolean,
         onClick: () -> Unit,
         modifier: Modifier = Modifier,
     ) {
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .singleClick(enabled = enabled, onClick = onClick)
+                .singleClick(onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -287,56 +276,6 @@ class RecordDetailFragment : BaseFragment() {
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-        }
-    }
-
-    @Composable
-    private fun SaveStatus(uiState: RecordDetailState, onRetry: () -> Unit, modifier: Modifier = Modifier) {
-        Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-        ) {
-            if (uiState.saving) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(Modifier.size(12.dp))
-                    Text(
-                        text = progressText(uiState.progress ?: RecordDetailState.Progress.PREPARING),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (uiState.saveError.isNotEmpty()) {
-                Text(
-                    text = uiState.saveError,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = ClickExtension.rememberSingleClick(onClick = onRetry),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(text = "重试删除")
-                }
-            }
-        }
-    }
-
-    private fun progressText(progress: RecordDetailState.Progress): String {
-        return when (progress) {
-            RecordDetailState.Progress.PREPARING -> "正在准备密码库数据"
-            RecordDetailState.Progress.WRITING -> "正在写入密码库文件"
-            RecordDetailState.Progress.VERIFYING -> "正在读取并验证密码库"
-            RecordDetailState.Progress.FINALIZING -> "正在完成保存"
         }
     }
 

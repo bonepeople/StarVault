@@ -23,8 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -48,14 +46,25 @@ import com.bonepeople.android.base.activity.StandardActivity
 import com.bonepeople.android.base.util.FlowExtension.observeWithLifecycle
 import com.bonepeople.android.starvault.global.base.BaseFragment
 import com.bonepeople.android.starvault.global.data.VaultTagDefinitionInfo
-import com.bonepeople.android.starvault.global.util.ClickExtension
 import com.bonepeople.android.starvault.global.util.ClickExtension.singleClick
 import com.bonepeople.android.starvault.module.record.tags.add.TagAddFragment
+import com.bonepeople.android.starvault.ui.component.VaultSaveDialogFragment
+import com.bonepeople.android.starvault.ui.component.VaultSaveDialogHost
+import com.bonepeople.android.starvault.ui.component.VaultSaveDialogState
 import com.bonepeople.android.widget.util.AppGson
 import kotlinx.coroutines.launch
 
-class TagsEditFragment : BaseFragment() {
+class TagsEditFragment : BaseFragment(), VaultSaveDialogHost {
     private val viewModel: TagsEditPageModel by viewModels()
+    override val saveDialogState get() = viewModel.saveDialogState
+
+    override fun retrySave() {
+        viewModel.dispatch(TagsEditUserAction.ClickRetry)
+    }
+
+    override fun exitAfterSaveFailure() {
+        super.handleBackPress()
+    }
 
     @Composable
     override fun Content() {
@@ -75,12 +84,13 @@ class TagsEditFragment : BaseFragment() {
         }.getOrDefault(emptyList())
         val recordId = requireArguments().getString(ARG_RECORD_ID).orEmpty()
         viewModel.init(initialTags, recordId)
+        saveDialogState.observeWithLifecycle(viewLifecycleOwner, Lifecycle.State.RESUMED) { state ->
+            if (state !is VaultSaveDialogState.Hidden) VaultSaveDialogFragment.show(childFragmentManager)
+        }
     }
 
     override fun handleBackPress() {
-        val state = viewModel.uiState.value
-        if (state.saving) return
-        if (state.saveError.isNotEmpty()) super.handleBackPress() else viewModel.dispatch(TagsEditUserAction.ClickBack)
+        viewModel.dispatch(TagsEditUserAction.ClickBack)
     }
 
     private fun openTagAdd(existingTags: List<VaultTagDefinitionInfo>) {
@@ -91,6 +101,7 @@ class TagsEditFragment : BaseFragment() {
     }
 
     private fun finishWithResult(tags: List<VaultTagDefinitionInfo>) {
+        VaultSaveDialogFragment.dismiss(childFragmentManager)
         val intent = Intent().putExtra(EXTRA_TAGS_JSON, AppGson.toJson(tags))
         requireActivity().setResult(Activity.RESULT_OK, intent)
         requireActivity().finishAfterTransition()
@@ -100,7 +111,6 @@ class TagsEditFragment : BaseFragment() {
     @Composable
     private fun ComposeContent(uiState: TagsEditState = TagsEditState.Preview.Normal, action: (TagsEditUserAction) -> Unit = {}) {
         val snackbarHostState = remember { SnackbarHostState() }
-        val editingEnabled = !uiState.saving && uiState.saveError.isEmpty()
         LaunchedEffect(uiState.pendingUndo) {
             val undo = uiState.pendingUndo ?: return@LaunchedEffect
             launch {
@@ -113,9 +123,6 @@ class TagsEditFragment : BaseFragment() {
                     action(TagsEditUserAction.UndoDelete)
                 }
             }
-        }
-        LaunchedEffect(uiState.saving) {
-            if (uiState.saving) snackbarHostState.currentSnackbarData?.dismiss()
         }
         Column(
             modifier = Modifier
@@ -137,14 +144,13 @@ class TagsEditFragment : BaseFragment() {
             Spacer(Modifier.height(12.dp))
             TagList(
                 tags = uiState.tags,
-                enabled = editingEnabled,
                 onDelete = { action(TagsEditUserAction.ClickDelete(it)) },
                 onMove = { from, to -> action(TagsEditUserAction.MoveTag(from, to)) },
             )
             Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier
-                    .singleClick(enabled = editingEnabled) { action(TagsEditUserAction.ClickAdd) }
+                    .singleClick { action(TagsEditUserAction.ClickAdd) }
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -161,44 +167,10 @@ class TagsEditFragment : BaseFragment() {
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            if (uiState.saving) {
-                Spacer(Modifier.height(16.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(Modifier.size(12.dp))
-                    Text(
-                        text = progressText(uiState.progress ?: TagsEditState.Progress.PREPARING),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (uiState.saveError.isNotEmpty()) {
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = uiState.saveError,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = ClickExtension.rememberSingleClick { action(TagsEditUserAction.ClickRetry) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(text = "重试保存")
-                }
-            }
             Spacer(Modifier.weight(1f))
             if (uiState.recommendedTags.isNotEmpty()) {
                 RecommendedTagSection(
                     tags = uiState.recommendedTags,
-                    enabled = editingEnabled,
                     onSelect = { action(TagsEditUserAction.ClickRecommendTag(it)) },
                 )
             }
@@ -212,7 +184,6 @@ class TagsEditFragment : BaseFragment() {
     @Composable
     private fun TagList(
         tags: List<VaultTagDefinitionInfo>,
-        enabled: Boolean,
         onDelete: (VaultTagDefinitionInfo) -> Unit,
         onMove: (from: Int, to: Int) -> Unit,
         modifier: Modifier = Modifier,
@@ -229,11 +200,10 @@ class TagsEditFragment : BaseFragment() {
                 tags = tags,
                 onMove = onMove,
                 modifier = modifier.fillMaxWidth(),
-                enabled = enabled,
+                enabled = true,
             ) { tag ->
                 DeletableTagChip(
                     text = tag.name,
-                    enabled = enabled,
                     onDelete = { onDelete(tag) },
                 )
             }
@@ -243,7 +213,6 @@ class TagsEditFragment : BaseFragment() {
     @Composable
     private fun DeletableTagChip(
         text: String,
-        enabled: Boolean,
         onDelete: () -> Unit,
         modifier: Modifier = Modifier,
     ) {
@@ -267,7 +236,7 @@ class TagsEditFragment : BaseFragment() {
             Box(
                 modifier = Modifier
                     .size(18.dp)
-                    .singleClick(enabled = enabled, onClick = onDelete),
+                    .singleClick(onClick = onDelete),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -284,7 +253,6 @@ class TagsEditFragment : BaseFragment() {
     @Composable
     private fun RecommendedTagSection(
         tags: List<VaultTagDefinitionInfo>,
-        enabled: Boolean,
         onSelect: (VaultTagDefinitionInfo) -> Unit,
         modifier: Modifier = Modifier,
     ) {
@@ -305,7 +273,6 @@ class TagsEditFragment : BaseFragment() {
                 tags.forEach { tag ->
                     SelectableTagChip(
                         text = tag.name,
-                        enabled = enabled,
                         onClick = { onSelect(tag) },
                     )
                 }
@@ -316,14 +283,13 @@ class TagsEditFragment : BaseFragment() {
     @Composable
     private fun SelectableTagChip(
         text: String,
-        enabled: Boolean,
         onClick: () -> Unit,
         modifier: Modifier = Modifier,
     ) {
         Text(
             text = text,
             modifier = modifier
-                .singleClick(enabled = enabled, onClick = onClick)
+                .singleClick(onClick = onClick)
                 .background(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                     shape = RoundedCornerShape(6.dp),
@@ -334,15 +300,6 @@ class TagsEditFragment : BaseFragment() {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-    }
-
-    private fun progressText(progress: TagsEditState.Progress): String {
-        return when (progress) {
-            TagsEditState.Progress.PREPARING -> "正在准备密码库数据"
-            TagsEditState.Progress.WRITING -> "正在写入密码库文件"
-            TagsEditState.Progress.VERIFYING -> "正在读取并验证密码库"
-            TagsEditState.Progress.FINALIZING -> "正在完成保存"
-        }
     }
 
     companion object {
