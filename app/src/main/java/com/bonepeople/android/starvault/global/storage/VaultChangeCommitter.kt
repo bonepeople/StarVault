@@ -2,10 +2,15 @@ package com.bonepeople.android.starvault.global.storage
 
 import com.bonepeople.android.starvault.global.VaultManager
 import com.bonepeople.android.starvault.global.data.VaultInfo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -56,15 +61,15 @@ object VaultChangeCommitter {
         publishState(sessionToken, VaultSaveState.Pending)
     }
 
-    private fun saveUntilCurrent(sessionToken: Any): VaultStorageResultInfo {
+    private suspend fun saveUntilCurrent(sessionToken: Any): VaultStorageResultInfo {
         var result: VaultStorageResultInfo
         while (true) {
             result = try {
-                vaultStorage.save(sessionToken) { stage ->
-                    publishState(sessionToken, VaultSaveState.Saving(stage))
-                }
+                saveWithPacedProgress(sessionToken)
             } catch (exception: VaultStorageException) {
                 publishFailure(sessionToken, exception)
+                throw exception
+            } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: RuntimeException) {
                 val failure = VaultStorageException.IoFailure(VaultOperationStage.SAVE, exception)
@@ -75,6 +80,22 @@ object VaultChangeCommitter {
             if (VaultManager.captureSessionToken() !== sessionToken) throw unavailableSessionFailure()
             publishState(sessionToken, VaultSaveState.Pending)
         }
+    }
+
+    private suspend fun saveWithPacedProgress(sessionToken: Any): VaultStorageResultInfo = coroutineScope {
+        val progressChannel = Channel<VaultStorageProgressStage>(capacity = Channel.UNLIMITED)
+        val progressJob = launch {
+            for (stage in progressChannel) {
+                publishState(sessionToken, VaultSaveState.Saving(stage))
+                delay(MIN_PROGRESS_STAGE_DURATION_MILLIS)
+            }
+        }
+        val result = runCatching {
+            vaultStorage.save(sessionToken) { stage -> progressChannel.trySend(stage).getOrThrow() }
+        }
+        progressChannel.close()
+        progressJob.join()
+        result.getOrThrow()
     }
 
     private fun publishFailure(sessionToken: Any, failure: VaultStorageException) {
@@ -99,4 +120,6 @@ object VaultChangeCommitter {
     private fun unavailableSessionFailure(): VaultStorageException.IoFailure {
         return VaultStorageException.IoFailure(VaultOperationStage.SAVE, IllegalStateException("No matching active vault session"))
     }
+
+    private const val MIN_PROGRESS_STAGE_DURATION_MILLIS = 500L
 }
