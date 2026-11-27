@@ -143,6 +143,10 @@ object VaultManager {
         )
     }
 
+    internal fun withUpdatedRecordTitle(vault: VaultInfo, recordId: String, title: String): VaultInfo {
+        return withUpdatedRecord(vault, recordId) { record -> record.copy(title = title) }
+    }
+
     internal fun withSavedRecordField(vault: VaultInfo, recordId: String, field: VaultFieldInfo): VaultInfo {
         return withUpdatedRecord(vault, recordId) { record ->
             val fieldExists = record.fieldList.any { it.id == field.id }

@@ -47,6 +47,8 @@ class RecordDetailPageModel : ViewModel() {
 
     fun dispatch(action: RecordDetailUserAction) {
         when (action) {
+            RecordDetailUserAction.ClickTitle -> onTitleClicked()
+            is RecordDetailUserAction.TitleUpdated -> onTitleUpdated(action.title)
             RecordDetailUserAction.ClickTags -> onTagsClicked()
             RecordDetailUserAction.ClickAddField -> onAddFieldClicked()
             is RecordDetailUserAction.FieldDefinitionSelected -> onFieldDefinitionSelected(action.definitionId)
@@ -57,6 +59,18 @@ class RecordDetailPageModel : ViewModel() {
             RecordDetailUserAction.ClickDelete -> onDeleteClicked()
             RecordDetailUserAction.ClickRetry -> onRetryClicked()
         }
+    }
+
+    private fun onTitleClicked() {
+        if (!canEdit()) return
+        viewModelScope.launchOnDefault {
+            _effect.send(RecordDetailEffect.OpenNameEdit(recordId, uiState.value.title))
+        }
+    }
+
+    private fun onTitleUpdated(title: String) {
+        if (!canEdit() || title.isEmpty()) return
+        uiState.update { it.copy(title = title) }
     }
 
     private fun onTagsClicked() {

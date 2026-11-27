@@ -4,6 +4,10 @@ import com.bonepeople.android.starvault.global.data.VaultFieldInfo
 import com.bonepeople.android.starvault.global.data.VaultTagDefinitionInfo
 
 sealed interface RecordDetailUserAction {
+    // 用户点击记录名称
+    object ClickTitle : RecordDetailUserAction
+    // 名称编辑页返回后回写名称
+    data class TitleUpdated(val title: String) : RecordDetailUserAction
     // 用户点击标签区域
     object ClickTags : RecordDetailUserAction
     // 用户点击添加字段

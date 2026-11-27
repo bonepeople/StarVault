@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,6 +43,7 @@ import com.bonepeople.android.starvault.global.data.VaultTagDefinitionInfo
 import com.bonepeople.android.starvault.global.util.ClickExtension.singleClick
 import com.bonepeople.android.starvault.module.record.fields.edit.FieldsEditFragment
 import com.bonepeople.android.starvault.module.record.fields.select.FieldsSelectFragment
+import com.bonepeople.android.starvault.module.record.name.edit.RecordNameEditFragment
 import com.bonepeople.android.starvault.module.record.tags.edit.TagsEditFragment
 import com.bonepeople.android.starvault.ui.component.HoldToDeleteButton
 import com.bonepeople.android.starvault.ui.component.RecordTag
@@ -70,6 +72,7 @@ class RecordDetailFragment : BaseFragment(), VaultSaveDialogHost {
     override fun initData(savedInstanceState: Bundle?) {
         viewModel.effect.observeWithLifecycle(viewLifecycleOwner, Lifecycle.State.RESUMED) { effect ->
             when (effect) {
+                is RecordDetailEffect.OpenNameEdit -> openNameEdit(effect.recordId, effect.title)
                 is RecordDetailEffect.OpenTagsEdit -> openTagsEdit(effect.tags)
                 is RecordDetailEffect.OpenFieldsSelect -> openFieldsSelect(effect.usedDefinitionIds)
                 is RecordDetailEffect.OpenFieldsEdit -> openFieldsEdit(effect.field)
@@ -80,6 +83,14 @@ class RecordDetailFragment : BaseFragment(), VaultSaveDialogHost {
         viewModel.init(recordId)
         saveDialogState.observeWithLifecycle(viewLifecycleOwner, Lifecycle.State.RESUMED) { state ->
             if (state !is VaultSaveDialogState.Hidden) VaultSaveDialogFragment.show(childFragmentManager)
+        }
+    }
+
+    private fun openNameEdit(recordId: String, title: String) {
+        StandardActivity.call(RecordNameEditFragment.newInstance(recordId, title)).onSuccess { intent ->
+            val updatedTitle = RecordNameEditFragment.parseResult(intent) ?: return@onSuccess
+            viewModel.dispatch(RecordDetailUserAction.TitleUpdated(updatedTitle))
+            requireActivity().setResult(Activity.RESULT_OK)
         }
     }
 
@@ -161,6 +172,7 @@ class RecordDetailFragment : BaseFragment(), VaultSaveDialogHost {
                             Header(
                                 title = uiState.title,
                                 tags = uiState.tags,
+                                onEditTitle = { action(RecordDetailUserAction.ClickTitle) },
                                 onEditTags = { action(RecordDetailUserAction.ClickTags) },
                             )
                             HorizontalDivider(
@@ -206,6 +218,7 @@ class RecordDetailFragment : BaseFragment(), VaultSaveDialogHost {
     private fun Header(
         title: String,
         tags: List<VaultTagDefinitionInfo>,
+        onEditTitle: () -> Unit,
         onEditTags: () -> Unit,
         modifier: Modifier = Modifier,
     ) {
@@ -215,13 +228,28 @@ class RecordDetailFragment : BaseFragment(), VaultSaveDialogHost {
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = title.ifEmpty { "未命名" },
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .singleClick(onClick = onEditTitle),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title.ifEmpty { "未命名" },
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Icon(
+                    imageVector = Icons.Filled.Edit,
+                    contentDescription = "编辑记录名称",
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             RecordTag.TagSection(tags = tags, editable = true, onEdit = onEditTags)
         }
     }

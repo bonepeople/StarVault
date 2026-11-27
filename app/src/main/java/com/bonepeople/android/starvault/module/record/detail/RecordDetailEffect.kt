@@ -4,6 +4,8 @@ import com.bonepeople.android.starvault.global.data.VaultFieldInfo
 import com.bonepeople.android.starvault.global.data.VaultTagDefinitionInfo
 
 sealed interface RecordDetailEffect {
+    // 打开记录名称编辑页
+    data class OpenNameEdit(val recordId: String, val title: String) : RecordDetailEffect
     // 打开标签编辑页
     data class OpenTagsEdit(val tags: List<VaultTagDefinitionInfo>) : RecordDetailEffect
     // 打开字段定义选择页
