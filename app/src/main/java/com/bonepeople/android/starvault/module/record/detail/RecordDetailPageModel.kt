@@ -51,6 +51,8 @@ class RecordDetailPageModel : ViewModel() {
             is RecordDetailUserAction.TitleUpdated -> onTitleUpdated(action.title)
             RecordDetailUserAction.ClickTags -> onTagsClicked()
             RecordDetailUserAction.ClickAddField -> onAddFieldClicked()
+            RecordDetailUserAction.ClickSortFields -> onSortFieldsClicked()
+            RecordDetailUserAction.FieldsSortClosed -> onFieldsSortClosed()
             is RecordDetailUserAction.FieldDefinitionSelected -> onFieldDefinitionSelected(action.definitionId)
             is RecordDetailUserAction.ClickField -> onFieldClicked(action.fieldId)
             is RecordDetailUserAction.FieldSaved -> onFieldSaved(action.field)
@@ -85,6 +87,18 @@ class RecordDetailPageModel : ViewModel() {
         viewModelScope.launchOnDefault {
             _effect.send(RecordDetailEffect.OpenFieldsSelect(recordFields.map { it.definitionId }))
         }
+    }
+
+    private fun onSortFieldsClicked() {
+        if (!canEdit() || recordFields.size < 2) return
+        viewModelScope.launchOnDefault {
+            _effect.send(RecordDetailEffect.OpenFieldsSort(recordId))
+        }
+    }
+
+    private fun onFieldsSortClosed() {
+        if (!canEdit()) return
+        loadRecord()
     }
 
     private fun onFieldDefinitionSelected(definitionId: String) {

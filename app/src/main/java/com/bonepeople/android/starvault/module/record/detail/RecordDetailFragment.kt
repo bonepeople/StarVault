@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -43,6 +44,7 @@ import com.bonepeople.android.starvault.global.data.VaultTagDefinitionInfo
 import com.bonepeople.android.starvault.global.util.ClickExtension.singleClick
 import com.bonepeople.android.starvault.module.record.fields.edit.FieldsEditFragment
 import com.bonepeople.android.starvault.module.record.fields.select.FieldsSelectFragment
+import com.bonepeople.android.starvault.module.record.fields.sort.FieldsSortFragment
 import com.bonepeople.android.starvault.module.record.name.edit.RecordNameEditFragment
 import com.bonepeople.android.starvault.module.record.tags.edit.TagsEditFragment
 import com.bonepeople.android.starvault.ui.component.HoldToDeleteButton
@@ -75,6 +77,7 @@ class RecordDetailFragment : BaseFragment(), VaultSaveDialogHost {
                 is RecordDetailEffect.OpenNameEdit -> openNameEdit(effect.recordId, effect.title)
                 is RecordDetailEffect.OpenTagsEdit -> openTagsEdit(effect.tags)
                 is RecordDetailEffect.OpenFieldsSelect -> openFieldsSelect(effect.usedDefinitionIds)
+                is RecordDetailEffect.OpenFieldsSort -> openFieldsSort(effect.recordId)
                 is RecordDetailEffect.OpenFieldsEdit -> openFieldsEdit(effect.field)
                 RecordDetailEffect.FinishDeleted -> finishDeleted()
             }
@@ -129,6 +132,12 @@ class RecordDetailFragment : BaseFragment(), VaultSaveDialogHost {
         StandardActivity.call(FieldsSelectFragment.newInstance(usedDefinitionIds)).onSuccess { intent ->
             val definitionId = FieldsSelectFragment.parseResult(intent) ?: return@onSuccess
             viewModel.dispatch(RecordDetailUserAction.FieldDefinitionSelected(definitionId))
+        }
+    }
+
+    private fun openFieldsSort(recordId: String) {
+        StandardActivity.call(FieldsSortFragment.newInstance(recordId)).onResult {
+            viewModel.dispatch(RecordDetailUserAction.FieldsSortClosed)
         }
     }
 
@@ -196,6 +205,11 @@ class RecordDetailFragment : BaseFragment(), VaultSaveDialogHost {
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                             )
                         }
+                        if (uiState.fields.size > 1) {
+                            item(key = "SORT_FIELDS", contentType = "CONTENT_TYPE_SORT_FIELDS") {
+                                SortFieldsRow(onClick = { action(RecordDetailUserAction.ClickSortFields) })
+                            }
+                        }
                         item(key = "ADD_FIELD", contentType = "CONTENT_TYPE_ADD_FIELD_ITEM") {
                             AddFieldRow(onClick = { action(RecordDetailUserAction.ClickAddField) })
                         }
@@ -211,6 +225,33 @@ class RecordDetailFragment : BaseFragment(), VaultSaveDialogHost {
                     }
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun SortFieldsRow(
+        onClick: () -> Unit,
+        modifier: Modifier = Modifier,
+    ) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .singleClick(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.KeyboardArrowUp,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = "调整信息项顺序",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 

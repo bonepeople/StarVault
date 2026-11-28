@@ -10,6 +10,8 @@ sealed interface RecordDetailEffect {
     data class OpenTagsEdit(val tags: List<VaultTagDefinitionInfo>) : RecordDetailEffect
     // 打开字段定义选择页
     data class OpenFieldsSelect(val usedDefinitionIds: List<String>) : RecordDetailEffect
+    // 打开字段排序页
+    data class OpenFieldsSort(val recordId: String) : RecordDetailEffect
     // 打开字段编辑页
     data class OpenFieldsEdit(val field: VaultFieldInfo) : RecordDetailEffect
     // 记录删除持久化成功后关闭详情页

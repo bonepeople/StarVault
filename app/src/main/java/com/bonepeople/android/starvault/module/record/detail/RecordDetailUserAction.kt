@@ -12,6 +12,10 @@ sealed interface RecordDetailUserAction {
     object ClickTags : RecordDetailUserAction
     // 用户点击添加字段
     object ClickAddField : RecordDetailUserAction
+    // 用户点击调整字段顺序
+    object ClickSortFields : RecordDetailUserAction
+    // 字段排序页关闭后重新读取字段
+    object FieldsSortClosed : RecordDetailUserAction
     // 字段定义选择页返回选中的定义 ID
     data class FieldDefinitionSelected(val definitionId: String) : RecordDetailUserAction
     // 用户点击已有字段

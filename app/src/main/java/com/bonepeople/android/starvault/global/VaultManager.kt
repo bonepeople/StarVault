@@ -160,6 +160,17 @@ object VaultManager {
         }
     }
 
+    internal fun withReorderedRecordFields(vault: VaultInfo, recordId: String, fieldIds: List<String>): VaultInfo {
+        return withUpdatedRecord(vault, recordId) { record ->
+            val fieldsById = record.fieldList.associateBy { it.id }
+            if (fieldIds.size != record.fieldList.size || fieldIds.distinct().size != fieldIds.size || fieldIds.toSet() != fieldsById.keys) {
+                record
+            } else {
+                record.copy(fieldList = fieldIds.map(fieldsById::getValue))
+            }
+        }
+    }
+
     internal fun withoutRecordField(vault: VaultInfo, recordId: String, fieldId: String): VaultInfo {
         return withUpdatedRecord(vault, recordId) { record ->
             record.copy(fieldList = record.fieldList.filterNot { it.id == fieldId })
