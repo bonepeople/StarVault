@@ -18,11 +18,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,7 +43,9 @@ import com.bonepeople.android.base.util.FlowExtension.observeWithLifecycle
 import com.bonepeople.android.starvault.global.base.BaseFragment
 import com.bonepeople.android.starvault.global.data.VaultFieldInfo
 import com.bonepeople.android.starvault.global.data.VaultTagDefinitionInfo
+import com.bonepeople.android.starvault.global.util.ClickExtension
 import com.bonepeople.android.starvault.global.util.ClickExtension.singleClick
+import com.bonepeople.android.starvault.global.util.SensitiveClipboard
 import com.bonepeople.android.starvault.module.record.fields.edit.FieldsEditFragment
 import com.bonepeople.android.starvault.module.record.fields.select.FieldsSelectFragment
 import com.bonepeople.android.starvault.module.record.fields.sort.FieldsSortFragment
@@ -52,6 +56,7 @@ import com.bonepeople.android.starvault.ui.component.RecordTag
 import com.bonepeople.android.starvault.ui.component.VaultSaveDialogFragment
 import com.bonepeople.android.starvault.ui.component.VaultSaveDialogHost
 import com.bonepeople.android.starvault.ui.component.VaultSaveDialogState
+import com.bonepeople.android.widget.util.AppToast
 
 class RecordDetailFragment : BaseFragment(), VaultSaveDialogHost {
     private val viewModel: RecordDetailPageModel by viewModels()
@@ -79,6 +84,7 @@ class RecordDetailFragment : BaseFragment(), VaultSaveDialogHost {
                 is RecordDetailEffect.OpenFieldsSelect -> openFieldsSelect(effect.usedDefinitionIds)
                 is RecordDetailEffect.OpenFieldsSort -> openFieldsSort(effect.recordId)
                 is RecordDetailEffect.OpenFieldsEdit -> openFieldsEdit(effect.field)
+                is RecordDetailEffect.CopyValue -> copyValue(effect.value)
                 RecordDetailEffect.FinishDeleted -> finishDeleted()
             }
         }
@@ -110,6 +116,11 @@ class RecordDetailFragment : BaseFragment(), VaultSaveDialogHost {
         VaultSaveDialogFragment.dismiss(childFragmentManager)
         requireActivity().setResult(Activity.RESULT_OK)
         requireActivity().finishAfterTransition()
+    }
+
+    private fun copyValue(value: String) {
+        SensitiveClipboard.copy(value)
+        AppToast.show("已复制")
     }
 
     private fun openFieldsEdit(field: VaultFieldInfo) {
@@ -198,6 +209,9 @@ class RecordDetailFragment : BaseFragment(), VaultSaveDialogHost {
                                 field = field,
                                 onClick = {
                                     action(RecordDetailUserAction.ClickField(field.id))
+                                },
+                                onCopy = {
+                                    action(RecordDetailUserAction.ClickCopyField(field.id))
                                 },
                             )
                             HorizontalDivider(
@@ -326,25 +340,42 @@ class RecordDetailFragment : BaseFragment(), VaultSaveDialogHost {
     private fun FieldRow(
         field: RecordDetailState.Field,
         onClick: () -> Unit,
+        onCopy: () -> Unit,
         modifier: Modifier = Modifier,
     ) {
-        Column(
+        Row(
             modifier = modifier
                 .fillMaxWidth()
-                .singleClick(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = field.name,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = field.currentValue.ifEmpty { "—" },
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .singleClick(onClick = onClick)
+                    .padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = field.name,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = field.currentValue.ifEmpty { "—" },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            IconButton(
+                onClick = ClickExtension.rememberSingleClick(onClick = onCopy),
+                enabled = field.currentValue.isNotEmpty(),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ContentCopy,
+                    contentDescription = "复制${field.name}",
+                )
+            }
         }
     }
 

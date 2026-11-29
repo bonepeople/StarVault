@@ -20,6 +20,8 @@ sealed interface RecordDetailUserAction {
     data class FieldDefinitionSelected(val definitionId: String) : RecordDetailUserAction
     // 用户点击已有字段
     data class ClickField(val fieldId: String) : RecordDetailUserAction
+    // 用户点击复制字段当前值
+    data class ClickCopyField(val fieldId: String) : RecordDetailUserAction
     // 字段编辑页返回后更新页面字段
     data class FieldSaved(val field: VaultFieldInfo) : RecordDetailUserAction
     // 字段编辑页返回删除的字段 ID

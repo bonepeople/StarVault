@@ -69,6 +69,7 @@ class FieldsEditPageModel : ViewModel() {
     fun dispatch(action: FieldsEditUserAction) {
         when (action) {
             is FieldsEditUserAction.UpdateValue -> onValueUpdated(action.value)
+            is FieldsEditUserAction.ClickCopyHistoryValue -> onCopyHistoryValueClicked(action.index)
             FieldsEditUserAction.ClickConfirm -> onConfirmClicked()
             FieldsEditUserAction.ClickDelete -> onDeleteClicked()
             FieldsEditUserAction.ClickRetry -> onRetryClicked()
@@ -78,6 +79,18 @@ class FieldsEditPageModel : ViewModel() {
     private fun onValueUpdated(value: String) {
         if (!canEdit()) return
         uiState.update { it.copy(value = value, valueError = "") }
+    }
+
+    private fun onCopyHistoryValueClicked(index: Int) {
+        val value = uiState.value.history.getOrNull(index)?.value ?: return
+        onCopyValueClicked(value)
+    }
+
+    private fun onCopyValueClicked(value: String) {
+        if (value.isEmpty()) return
+        viewModelScope.launchOnDefault {
+            _effect.send(FieldsEditEffect.CopyValue(value))
+        }
     }
 
     private fun onConfirmClicked() {

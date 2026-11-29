@@ -55,6 +55,7 @@ class RecordDetailPageModel : ViewModel() {
             RecordDetailUserAction.FieldsSortClosed -> onFieldsSortClosed()
             is RecordDetailUserAction.FieldDefinitionSelected -> onFieldDefinitionSelected(action.definitionId)
             is RecordDetailUserAction.ClickField -> onFieldClicked(action.fieldId)
+            is RecordDetailUserAction.ClickCopyField -> onCopyFieldClicked(action.fieldId)
             is RecordDetailUserAction.FieldSaved -> onFieldSaved(action.field)
             is RecordDetailUserAction.FieldDeleted -> onFieldDeleted(action.fieldId)
             is RecordDetailUserAction.TagsUpdated -> onTagsUpdated(action.tags)
@@ -118,6 +119,14 @@ class RecordDetailPageModel : ViewModel() {
         val field = recordFields.firstOrNull { it.id == fieldId } ?: return
         viewModelScope.launchOnDefault {
             _effect.send(RecordDetailEffect.OpenFieldsEdit(field))
+        }
+    }
+
+    private fun onCopyFieldClicked(fieldId: String) {
+        val value = recordFields.firstOrNull { it.id == fieldId }?.snapshotList?.firstOrNull()?.value.orEmpty()
+        if (value.isEmpty()) return
+        viewModelScope.launchOnDefault {
+            _effect.send(RecordDetailEffect.CopyValue(value))
         }
     }
 

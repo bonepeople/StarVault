@@ -5,12 +5,14 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.CallSuper
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
+import com.bonepeople.android.starvault.global.VaultManager
 
 abstract class BaseFragment : Fragment() {
     private val onBackPressedCallback = object : OnBackPressedCallback(true) {
@@ -28,6 +30,12 @@ abstract class BaseFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         (view as? ComposeView)?.setContent { Content() }
         initData(savedInstanceState)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val window = requireActivity().window
+        if (VaultManager.currentSession == null) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     @CallSuper

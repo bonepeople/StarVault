@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +20,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -29,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -47,11 +53,13 @@ import com.bonepeople.android.base.util.FlowExtension.observeWithLifecycle
 import com.bonepeople.android.starvault.global.base.BaseFragment
 import com.bonepeople.android.starvault.global.data.VaultFieldInfo
 import com.bonepeople.android.starvault.global.util.ClickExtension
+import com.bonepeople.android.starvault.global.util.SensitiveClipboard
 import com.bonepeople.android.starvault.ui.component.HoldToDeleteButton
 import com.bonepeople.android.starvault.ui.component.VaultSaveDialogFragment
 import com.bonepeople.android.starvault.ui.component.VaultSaveDialogHost
 import com.bonepeople.android.starvault.ui.component.VaultSaveDialogState
 import com.bonepeople.android.widget.util.AppGson
+import com.bonepeople.android.widget.util.AppToast
 import com.bonepeople.android.widget.util.AppTime
 
 class FieldsEditFragment : BaseFragment(), VaultSaveDialogHost {
@@ -77,6 +85,7 @@ class FieldsEditFragment : BaseFragment(), VaultSaveDialogHost {
         viewModel.effect.observeWithLifecycle(viewLifecycleOwner, Lifecycle.State.RESUMED) { effect ->
             when (effect) {
                 is FieldsEditEffect.RequestFocus -> focusTarget = effect.target
+                is FieldsEditEffect.CopyValue -> copyValue(effect.value)
                 is FieldsEditEffect.FinishSaved -> finishSaved(effect.field)
                 is FieldsEditEffect.FinishDeleted -> finishDeleted(effect.fieldId)
             }
@@ -95,6 +104,11 @@ class FieldsEditFragment : BaseFragment(), VaultSaveDialogHost {
 
     private fun finishSaved(field: VaultFieldInfo) {
         finishWithResult(FieldsEditResult(type = FieldsEditResult.TYPE_SAVED, savedField = field))
+    }
+
+    private fun copyValue(value: String) {
+        SensitiveClipboard.copy(value)
+        AppToast.show("已复制")
     }
 
     private fun finishDeleted(fieldId: String) {
@@ -231,8 +245,11 @@ class FieldsEditFragment : BaseFragment(), VaultSaveDialogHost {
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    uiState.history.forEach { item ->
-                        HistoryItem(item = item)
+                    uiState.history.forEachIndexed { index, item ->
+                        HistoryItem(
+                            item = item,
+                            onCopy = { action(FieldsEditUserAction.ClickCopyHistoryValue(index)) },
+                        )
                     }
                 }
             }
@@ -240,21 +257,38 @@ class FieldsEditFragment : BaseFragment(), VaultSaveDialogHost {
     }
 
     @Composable
-    private fun HistoryItem(item: FieldsEditState.HistoryItem) {
-        Column(
+    private fun HistoryItem(
+        item: FieldsEditState.HistoryItem,
+        onCopy: () -> Unit,
+    ) {
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = item.value.ifEmpty { "—" },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = AppTime.formatTime(item.createTimestamp, "yyyy-MM-dd HH:mm"),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = item.value.ifEmpty { "—" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = AppTime.formatTime(item.createTimestamp, "yyyy-MM-dd HH:mm"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                )
+            }
+            IconButton(
+                onClick = ClickExtension.rememberSingleClick(onClick = onCopy),
+                enabled = item.value.isNotEmpty(),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ContentCopy,
+                    contentDescription = "复制历史值",
+                )
+            }
         }
     }
 
