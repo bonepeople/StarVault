@@ -1,5 +1,7 @@
 package com.bonepeople.android.starvault.module.start
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -30,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bonepeople.android.base.activity.StandardActivity
 import com.bonepeople.android.base.util.FlowExtension.observeWithLifecycle
 import com.bonepeople.android.starvault.R
+import com.bonepeople.android.starvault.global.VaultSessionTimeoutController
 import com.bonepeople.android.starvault.module.guide.GuideFragment
 import com.bonepeople.android.starvault.module.home.HomeFragment
 import com.bonepeople.android.widget.ApplicationHolder
@@ -56,13 +59,15 @@ class StartActivity : ComponentActivity() {
                     finishAfterTransition()
                 }
 
-                StartEffect.NavigateToHome -> {
-                    StandardActivity.open(HomeFragment())
+                is StartEffect.NavigateToHome -> {
+                    StandardActivity.open(HomeFragment.newInstance(effect.openRecentVault))
                     finishAfterTransition()
                 }
             }
         }
-        viewModel.init(ApplicationHolder.getVersionName())
+        val timedOutInBackground = VaultSessionTimeoutController.consumeOpenRecentVaultOnNextStart()
+        val openRecentVault = intent.getBooleanExtra(ARG_OPEN_RECENT_VAULT, false) || timedOutInBackground
+        viewModel.init(ApplicationHolder.getVersionName(), openRecentVault)
     }
 
     @Preview(showSystemUi = true)
@@ -106,6 +111,17 @@ class StartActivity : ComponentActivity() {
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 )
+            }
+        }
+    }
+
+    companion object {
+        private const val ARG_OPEN_RECENT_VAULT = "ARG_OPEN_RECENT_VAULT"
+
+        fun newSessionRequiredIntent(context: Context): Intent {
+            return Intent(context, StartActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                putExtra(ARG_OPEN_RECENT_VAULT, true)
             }
         }
     }

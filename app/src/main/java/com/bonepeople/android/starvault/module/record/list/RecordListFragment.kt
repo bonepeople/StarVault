@@ -39,13 +39,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.bonepeople.android.starvault.global.base.BaseFragment
+import com.bonepeople.android.starvault.global.base.VaultSessionFragment
 import com.bonepeople.android.starvault.global.util.ClickExtension
 import com.bonepeople.android.starvault.global.util.ClickExtension.singleClick
 import com.bonepeople.android.starvault.ui.component.RecordTag
 import com.bonepeople.android.widget.util.AppToast
 
-class RecordListFragment : BaseFragment() {
+class RecordListFragment : VaultSessionFragment() {
     private val viewModel: RecordListPageModel by viewModels()
     private var lastBackPressedAtMillis = 0L
 

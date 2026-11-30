@@ -51,6 +51,13 @@ object VaultManager {
     }
 
     @Synchronized
+    fun closeSessionIfActive(): Boolean {
+        if (currentSession == null) return false
+        closeSession()
+        return true
+    }
+
+    @Synchronized
     internal fun captureSessionToken(): Any? {
         return currentSessionToken
     }

@@ -40,13 +40,13 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bonepeople.android.base.util.FlowExtension.observeWithLifecycle
-import com.bonepeople.android.starvault.global.base.BaseFragment
+import com.bonepeople.android.starvault.global.base.VaultSessionFragment
 import com.bonepeople.android.starvault.global.util.ClickExtension
 import com.bonepeople.android.starvault.ui.component.VaultSaveDialogFragment
 import com.bonepeople.android.starvault.ui.component.VaultSaveDialogHost
 import com.bonepeople.android.starvault.ui.component.VaultSaveDialogState
 
-class RecordNameEditFragment : BaseFragment(), VaultSaveDialogHost {
+class RecordNameEditFragment : VaultSessionFragment(), VaultSaveDialogHost {
     private val viewModel: RecordNameEditPageModel by viewModels()
     override val saveDialogState get() = viewModel.saveDialogState
 

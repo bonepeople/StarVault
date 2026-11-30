@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.os.bundleOf
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,7 +67,7 @@ class HomeFragment : BaseFragment() {
                 HomeEffect.NavigateToTest -> StandardActivity.open(TestFragment())
             }
         }
-        viewModel.init()
+        viewModel.init(arguments?.getBoolean(ARG_OPEN_RECENT_VAULT) == true)
     }
 
     override fun handleBackPress() {
@@ -201,6 +202,16 @@ class HomeFragment : BaseFragment() {
                         CircularProgressIndicator()
                     }
                 }
+            }
+        }
+    }
+
+    companion object {
+        private const val ARG_OPEN_RECENT_VAULT = "ARG_OPEN_RECENT_VAULT"
+
+        fun newInstance(openRecentVault: Boolean = false): HomeFragment {
+            return HomeFragment().apply {
+                arguments = bundleOf(ARG_OPEN_RECENT_VAULT to openRecentVault)
             }
         }
     }

@@ -50,7 +50,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bonepeople.android.base.util.FlowExtension.observeWithLifecycle
-import com.bonepeople.android.starvault.global.base.BaseFragment
+import com.bonepeople.android.starvault.global.base.VaultSessionFragment
 import com.bonepeople.android.starvault.global.data.VaultFieldInfo
 import com.bonepeople.android.starvault.global.util.ClickExtension
 import com.bonepeople.android.starvault.global.util.SensitiveClipboard
@@ -62,7 +62,7 @@ import com.bonepeople.android.widget.util.AppGson
 import com.bonepeople.android.widget.util.AppToast
 import com.bonepeople.android.widget.util.AppTime
 
-class FieldsEditFragment : BaseFragment(), VaultSaveDialogHost {
+class FieldsEditFragment : VaultSessionFragment(), VaultSaveDialogHost {
     private val viewModel: FieldsEditPageModel by viewModels()
     private var focusTarget: FieldsEditEffect.FocusTarget? by mutableStateOf(null)
     override val saveDialogState get() = viewModel.saveDialogState

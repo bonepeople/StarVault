@@ -18,14 +18,14 @@ class StartPageModel : ViewModel() {
     val effect = _effect.receiveAsFlow()
     private var initialized = false
 
-    fun init(appVersion: String) {
+    fun init(appVersion: String, openRecentVault: Boolean) {
         if (initialized) return
         initialized = true
         uiState.update { it.copy(appVersion = appVersion) }
-        load()
+        load(openRecentVault)
     }
 
-    private fun load() {
+    private fun load(openRecentVault: Boolean) {
         viewModelScope.launchOnDefault {
             runCatching {
                 var hasViewedGuide = false
@@ -38,7 +38,7 @@ class StartPageModel : ViewModel() {
                     }
                 }
                 val effect = if (hasViewedGuide) {
-                    StartEffect.NavigateToHome
+                    StartEffect.NavigateToHome(openRecentVault)
                 } else {
                     StartEffect.NavigateToGuide
                 }

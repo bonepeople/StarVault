@@ -36,11 +36,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bonepeople.android.base.activity.StandardActivity
 import com.bonepeople.android.base.util.FlowExtension.observeWithLifecycle
-import com.bonepeople.android.starvault.global.base.BaseFragment
+import com.bonepeople.android.starvault.global.base.VaultSessionFragment
 import com.bonepeople.android.starvault.global.util.ClickExtension
 import com.bonepeople.android.starvault.module.record.fields.definition.edit.FieldDefinitionEditFragment
 
-class FieldDefinitionManageFragment : BaseFragment() {
+class FieldDefinitionManageFragment : VaultSessionFragment() {
     private val viewModel: FieldDefinitionManagePageModel by viewModels()
 
     @Composable

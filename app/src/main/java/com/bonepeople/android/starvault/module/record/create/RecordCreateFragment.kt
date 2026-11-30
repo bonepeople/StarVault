@@ -32,7 +32,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bonepeople.android.base.activity.StandardActivity
 import com.bonepeople.android.base.util.FlowExtension.observeWithLifecycle
-import com.bonepeople.android.starvault.global.base.BaseFragment
+import com.bonepeople.android.starvault.global.base.VaultSessionFragment
 import com.bonepeople.android.starvault.global.data.VaultTagDefinitionInfo
 import com.bonepeople.android.starvault.global.util.ClickExtension
 import com.bonepeople.android.starvault.module.record.detail.RecordDetailFragment
@@ -42,7 +42,7 @@ import com.bonepeople.android.starvault.ui.component.VaultSaveDialogFragment
 import com.bonepeople.android.starvault.ui.component.VaultSaveDialogHost
 import com.bonepeople.android.starvault.ui.component.VaultSaveDialogState
 
-class RecordCreateFragment : BaseFragment(), VaultSaveDialogHost {
+class RecordCreateFragment : VaultSessionFragment(), VaultSaveDialogHost {
     private val viewModel: RecordCreatePageModel by viewModels()
     override val saveDialogState get() = viewModel.saveDialogState
 

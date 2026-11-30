@@ -19,7 +19,7 @@ class HomePageModel : ViewModel() {
     private var initialized = false
     private var recentMetadata: VaultRecentMetadataInfo? = null
 
-    fun init() {
+    fun init(openRecentVault: Boolean = false) {
         if (initialized) return
         initialized = true
         viewModelScope.launchOnDefault {
@@ -30,6 +30,7 @@ class HomePageModel : ViewModel() {
                     recentVaultDisplayName = recentMetadata?.displayName.orEmpty(),
                 )
             }
+            if (openRecentVault) recentMetadata?.let { _effect.send(HomeEffect.NavigateToOpen(it.uri, it.displayName)) }
         }
     }
 

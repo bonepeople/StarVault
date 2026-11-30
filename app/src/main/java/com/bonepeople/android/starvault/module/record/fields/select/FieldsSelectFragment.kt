@@ -42,13 +42,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bonepeople.android.base.activity.StandardActivity
 import com.bonepeople.android.base.util.FlowExtension.observeWithLifecycle
-import com.bonepeople.android.starvault.global.base.BaseFragment
+import com.bonepeople.android.starvault.global.base.VaultSessionFragment
 import com.bonepeople.android.starvault.global.util.ClickExtension
 import com.bonepeople.android.starvault.global.util.ClickExtension.singleClick
 import com.bonepeople.android.starvault.module.record.fields.definition.edit.FieldDefinitionEditFragment
 import com.bonepeople.android.starvault.module.record.fields.definition.manage.FieldDefinitionManageFragment
 
-class FieldsSelectFragment : BaseFragment() {
+class FieldsSelectFragment : VaultSessionFragment() {
     private val viewModel: FieldsSelectPageModel by viewModels()
 
     @Composable

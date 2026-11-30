@@ -44,7 +44,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bonepeople.android.base.activity.StandardActivity
 import com.bonepeople.android.base.util.FlowExtension.observeWithLifecycle
-import com.bonepeople.android.starvault.global.base.BaseFragment
+import com.bonepeople.android.starvault.global.base.VaultSessionFragment
 import com.bonepeople.android.starvault.global.data.VaultTagDefinitionInfo
 import com.bonepeople.android.starvault.global.util.ClickExtension.singleClick
 import com.bonepeople.android.starvault.module.record.tags.add.TagAddFragment
@@ -54,7 +54,7 @@ import com.bonepeople.android.starvault.ui.component.VaultSaveDialogState
 import com.bonepeople.android.widget.util.AppGson
 import kotlinx.coroutines.launch
 
-class TagsEditFragment : BaseFragment(), VaultSaveDialogHost {
+class TagsEditFragment : VaultSessionFragment(), VaultSaveDialogHost {
     private val viewModel: TagsEditPageModel by viewModels()
     override val saveDialogState get() = viewModel.saveDialogState
 
