@@ -9,6 +9,4 @@ sealed interface HomeEffect {
     object RequestOpenDocument : HomeEffect
     // 进入已经具有文件选择的统一密码库打开页
     data class NavigateToOpen(val uri: Uri, val displayName: String) : HomeEffect
-    // 进入开发测试页
-    object NavigateToTest : HomeEffect
 }

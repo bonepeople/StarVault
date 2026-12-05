@@ -18,15 +18,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -39,10 +40,8 @@ import com.bonepeople.android.base.util.FlowExtension.observeWithLifecycle
 import com.bonepeople.android.starvault.global.base.BaseFragment
 import com.bonepeople.android.starvault.global.util.ClickExtension
 import com.bonepeople.android.starvault.module.record.list.RecordListFragment
-import com.bonepeople.android.starvault.module.test.TestFragment
 import com.bonepeople.android.starvault.module.vault.create.VaultCreateFragment
 import com.bonepeople.android.starvault.module.vault.open.VaultOpenFragment
-import com.bonepeople.android.widget.ApplicationHolder
 import com.bonepeople.android.widget.activity.result.launch
 
 class HomeFragment : BaseFragment() {
@@ -64,7 +63,6 @@ class HomeFragment : BaseFragment() {
                 is HomeEffect.NavigateToOpen -> StandardActivity.call(VaultOpenFragment.newInstance(effect.uri, effect.displayName)).onSuccess {
                     navigateToRecordList()
                 }
-                HomeEffect.NavigateToTest -> StandardActivity.open(TestFragment())
             }
         }
         viewModel.init(arguments?.getBoolean(ARG_OPEN_RECENT_VAULT) == true)
@@ -96,6 +94,11 @@ class HomeFragment : BaseFragment() {
     @Composable
     private fun ComposeContent(uiState: HomeState = HomeState.Preview.Normal, action: (HomeUserAction) -> Unit = {}) {
         val actionsEnabled = !uiState.loading && !uiState.requestingFile
+        val openVaultText = when {
+            uiState.requestingFile -> "正在打开文件选择器…"
+            uiState.recentVaultDisplayName.isNotEmpty() -> "打开其他密码库"
+            else -> "打开密码库"
+        }
 
         Box(
             modifier = Modifier
@@ -115,13 +118,11 @@ class HomeFragment : BaseFragment() {
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
-                Button(
-                    onClick = ClickExtension.rememberSingleClick { action(HomeUserAction.ClickCreate) },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = actionsEnabled,
-                ) {
-                    Text(text = "创建密码库")
-                }
+                Text(
+                    text = "打开已有密码库，或创建一个新的加密密码库文件。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (uiState.recentVaultDisplayName.isNotEmpty()) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -133,7 +134,7 @@ class HomeFragment : BaseFragment() {
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Text(
-                                text = "最近密码库",
+                                text = "上一次密码库",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -149,33 +150,32 @@ class HomeFragment : BaseFragment() {
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = actionsEnabled,
                             ) {
-                                Text(text = "继续打开")
+                                Text(text = "打开上一次密码库")
                             }
                         }
                     }
                 }
-                if (uiState.fileError.isNotEmpty()) {
-                    Text(
-                        text = uiState.fileError,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                Button(
+                OutlinedButton(
                     onClick = ClickExtension.rememberSingleClick { action(HomeUserAction.ClickOpenOther) },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = actionsEnabled,
                 ) {
-                    Text(text = if (uiState.requestingFile) "正在打开文件选择器…" else "选择其他密码库文件")
+                    Text(text = openVaultText)
                 }
-                if (LocalInspectionMode.current || ApplicationHolder.debug) {
-                    Button(
-                        onClick = ClickExtension.rememberSingleClick { action(HomeUserAction.ClickTest) },
+                if (uiState.fileError.isNotEmpty()) {
+                    Text(
+                        text = uiState.fileError,
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = actionsEnabled,
-                    ) {
-                        Text(text = "测试")
-                    }
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                TextButton(
+                    onClick = ClickExtension.rememberSingleClick { action(HomeUserAction.ClickCreate) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = actionsEnabled,
+                ) {
+                    Text(text = "创建新密码库")
                 }
             }
             if (uiState.loading) {

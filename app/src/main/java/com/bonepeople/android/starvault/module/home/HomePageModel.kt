@@ -39,7 +39,6 @@ class HomePageModel : ViewModel() {
             HomeUserAction.ClickCreate -> createVault()
             HomeUserAction.ClickOpenRecent -> openRecentVault()
             HomeUserAction.ClickOpenOther -> openOtherVault()
-            HomeUserAction.ClickTest -> _effect.trySend(HomeEffect.NavigateToTest)
         }
     }
 
